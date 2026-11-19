@@ -197,6 +197,37 @@ With Plus, a **Radar playback** camera entity gives the same loop over 1–24
 hours — see
 [docs/card.md](https://github.com/Meteoveo/ha-meteoveo/blob/main/docs/card.md#the-24-hour-radar-on-a-dashboard).
 
+### The home display on a wall tablet
+
+MeteoVeo Plus includes a full-screen **home display**: the time, what is
+measured now, the next hour's rain, a moving radar and official warnings,
+dimmed at night — made to be read from across the room. It is a web page, so
+it does not need this integration, and it fits a wall tablet or a dashboard
+view.
+
+A dashboard shows web pages inside a frame, and your MeteoVeo sign-in does not
+reach a page in a frame. For that, create a **personal display link**:
+
+1. Open the home display signed in with your Plus account — in a browser at
+   [www.meteoveo.com/pantalla](https://www.meteoveo.com/pantalla) (or, from
+   version 1.0, in the Android app) — and open its settings.
+2. Under **Link for another display**, give the link a name (for example
+   *Home Assistant*) and create it. **Copy it now**: for security, it is shown
+   only once.
+3. In Home Assistant: edit a dashboard → **Add card** → **Webpage**, and paste
+   the link as the URL. For a wall tablet, put the card on its own view in
+   *Panel* mode, so it fills the screen.
+
+The link opens the display for one place and nothing else — not your account,
+not other places. Treat it like a password: anyone who has it sees that
+display. You can turn a link off at any time from the same settings, and it
+only works while your account has Plus.
+
+**Have a weather station connected to MeteoVeo?** Its public page can be
+shared as a display too (**Share as a display** on your station's page). That
+link shows your station's own measurements, needs no account or Plus to view,
+and works in a Webpage card as well.
+
 ### Blueprints
 
 Six ready-made automations, imported with one click:
