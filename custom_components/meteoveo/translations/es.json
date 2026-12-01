@@ -175,6 +175,7 @@
     "abort": {
       "already_configured": "Esta estación ya está configurada.",
       "reauth_successful": "Listo: la conexión vuelve a funcionar.",
+      "station_removed": "Esta estación ya no existe en tu cuenta de MeteoVeo, así que la hemos quitado de esta conexión. La previsión sigue igual. Para conectar una estación nueva o una que ya tengas, ve a Configurar → «Añadir una estación meteorológica».",
       "registration_closed": "Ahora mismo MeteoVeo no admite cuentas nuevas. Si ya tienes una, empieza de nuevo y elige «Ya tengo cuenta».",
       "too_many_keys": "Esta cuenta ya tiene 5 conexiones domóticas, el máximo. Quita MeteoVeo de algún Home Assistant o Homey que ya no uses y vuelve a intentarlo.",
       "session_expired": "La sesión ha caducado mientras la configuración estaba abierta. Empieza de nuevo."

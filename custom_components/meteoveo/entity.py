@@ -88,6 +88,39 @@ class MeteoVeoEntity(CoordinatorEntity[DataUpdateCoordinator[dict[str, Any]]]):
         return self.coordinator.data or {}
 
 
+#: Keys of the entities that exist only because the entry has a station --
+#: the ones built on the station view (sensor and binary_sensor platforms).
+#: Everything else an entry exposes comes from the place's forecast. A test
+#: keeps this list equal to what the platforms actually create.
+STATION_ENTITY_KEYS: tuple[str, ...] = (
+    "best_model",
+    "accepted_uploads",
+    "last_upload",
+    "grace_remaining",
+    "sensor_problem",
+)
+
+
+@callback
+def async_forget_station_entities(hass: HomeAssistant, entry: MeteoVeoConfigEntry) -> int:
+    """Remove a detached station's entities from the entity registry.
+
+    Without this they would stay behind as "no longer provided" ghosts in
+    every entity list, for a station that does not exist. Only the station's
+    own keys are touched: the forecast entities keep their entity ids, so
+    automations and history pointing at them survive. Returns how many went.
+    """
+    registry = er.async_get(hass)
+    base_id = base_id_for(entry)
+    doomed = {f"{base_id}_{key}" for key in STATION_ENTITY_KEYS}
+    removed = 0
+    for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if item.unique_id in doomed:
+            registry.async_remove(item.entity_id)
+            removed += 1
+    return removed
+
+
 def known_entity(hass: HomeAssistant, platform: str, unique_id: str) -> bool:
     """Whether Home Assistant already has this entity in its registry."""
     return er.async_get(hass).async_get_entity_id(platform, DOMAIN, unique_id) is not None

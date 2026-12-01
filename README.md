@@ -297,7 +297,10 @@ automation:
 Home Assistant shows a repair notification when the integration key is no
 longer accepted (for example after you removed the connection elsewhere).
 Sign in with the same account; the place, the station and the entity IDs are
-kept. Station-key entries ask for the new station key instead.
+kept. If the station was deleted from your account in the meantime, it is
+taken off the entry (with its entities) and the forecast carries on; connect a
+station again under **Add a weather station**. Station-key entries ask for the
+new station key instead.
 
 ## Removal
 

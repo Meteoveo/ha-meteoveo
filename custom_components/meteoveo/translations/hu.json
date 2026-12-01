@@ -175,6 +175,7 @@
     "abort": {
       "already_configured": "Ez az állomás már be van kötve.",
       "reauth_successful": "Kész — a kapcsolat újra működik.",
+      "station_removed": "Ez az állomás már nem létezik a MeteoVeo-fiókodban, ezért levettük erről a kapcsolatról. Az előrejelzés ugyanúgy megy tovább. Új vagy meglévő állomást a Konfigurálás → „Időjárás-állomás hozzáadása” alatt köthetsz be.",
       "registration_closed": "A MeteoVeo most nem fogad új fiókot. Ha már van fiókod, kezdd újra, és válaszd a „Már van fiókom” lehetőséget.",
       "too_many_keys": "Ehhez a fiókhoz már 5 okosotthon-kapcsolat tartozik, ez a maximum. Távolítsd el a MeteoVeót egy már nem használt Home Assistantből vagy Homeyból, és próbáld újra.",
       "session_expired": "A belépés lejárt, amíg a beállítás nyitva volt. Kezdd újra."

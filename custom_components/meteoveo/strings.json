@@ -175,6 +175,7 @@
     "abort": {
       "already_configured": "This station is already set up.",
       "reauth_successful": "Done — the connection works again.",
+      "station_removed": "This station no longer exists in your MeteoVeo account, so it has been taken off this connection. The forecast carries on as before. To connect a new or existing station, use Configure → \"Add a weather station\".",
       "registration_closed": "MeteoVeo is not accepting new accounts right now. If you already have one, start again and choose \"I already have an account\".",
       "too_many_keys": "This account already has 5 home-automation connections, the maximum. Remove MeteoVeo from a Home Assistant or Homey you no longer use, then try again.",
       "session_expired": "Your sign-in expired while setup was open. Please start again."

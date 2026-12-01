@@ -31,7 +31,24 @@ class InvalidCredentials(MeteoVeoError):
 
 
 class ServiceUnavailable(MeteoVeoError):
-    """The service could not answer. Retrying later is the right response."""
+    """The service could not answer. Retrying later is the right response.
+
+    ``status`` is the HTTP status when there was one (``None`` for a network
+    failure). Callers that know what a particular status means for their
+    request can tell it apart; everyone else treats it as an outage.
+    """
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class StationGone(MeteoVeoError):
+    """The station is not on the account any more -- deleted on the service.
+
+    Raised only where a 404 can mean nothing else: renewing a station's upload
+    key. Retrying cannot help, so this is not an outage.
+    """
 
 
 class ApiError(MeteoVeoError):
@@ -403,14 +420,24 @@ class AccountClient:
         }
 
     async def async_renew_ingest_key(self, token: str, station_ref: int) -> dict[str, Any]:
-        """Issue a new upload key for a station: ``{ingestId?, secret}``."""
-        _, body, _ = await _call(
-            self._session,
-            "POST",
-            f"/v1/me/stations/{int(station_ref)}/ingest-key",
-            bearer=token,
-            secrets=(token,),
-        )
+        """Issue a new upload key for a station: ``{ingestId?, secret}``.
+
+        A 404 here means the station is not on this account -- deleted on the
+        service, which drops its upload key too. That is :class:`StationGone`,
+        decided by the status alone: the reason text is not a contract.
+        """
+        try:
+            _, body, _ = await _call(
+                self._session,
+                "POST",
+                f"/v1/me/stations/{int(station_ref)}/ingest-key",
+                bearer=token,
+                secrets=(token,),
+            )
+        except (ApiError, ServiceUnavailable) as failure:
+            if failure.status == 404:
+                raise StationGone(f"station {int(station_ref)} not found (404)") from None
+            raise
         return _require(body, "secret")
 
     async def async_create_integration_key(
@@ -521,6 +548,13 @@ async def _call(
     }
     if payload is not None:
         kwargs["json"] = payload
+    else:
+        # Without a body there is no body type to declare. aiohttp would add
+        # `Content-Type: application/octet-stream` to a bodiless POST or PUT on
+        # its own, and the service refuses that with 415 before the request
+        # reaches its handler -- which made renewing an upload key impossible.
+        # Only here: with a JSON body the header is right and must stay.
+        kwargs["skip_auto_headers"] = ("Content-Type",)
     if params is not None:
         kwargs["params"] = params
 
@@ -542,7 +576,7 @@ async def _call(
                     limited = None
                 if _error_code(limited) == "location_change_limit":
                     raise ApiError(status, "location_change_limit")
-                raise ServiceUnavailable(f"{method} {path}: service answered 429")
+                raise ServiceUnavailable(f"{method} {path}: service answered 429", status=status)
             if 400 <= status < 500:
                 try:
                     body = await response.json(content_type=None)
@@ -553,9 +587,11 @@ async def _call(
                     raise InvalidCredentials(f"{method} {path}: rejected ({status})")
                 if code is not None:
                     raise ApiError(status, code)
-                raise ServiceUnavailable(f"{method} {path}: unexpected status {status}")
+                raise ServiceUnavailable(
+                    f"{method} {path}: unexpected status {status}", status=status
+                )
             if status >= 400:
-                raise ServiceUnavailable(f"{method} {path}: service answered {status}")
+                raise ServiceUnavailable(f"{method} {path}: service answered {status}", status=status)
             body = await response.read() if binary else await response.json(content_type=None)
             return status, body, response_headers
     except _TRANSPORT_ERRORS as failure:

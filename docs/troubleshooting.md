@@ -32,6 +32,12 @@ connection was removed from your account elsewhere. Sign in with the same
 account; a new key is issued, and the place, the station and the entity IDs
 stay as they are.
 
+If the station itself was deleted from your MeteoVeo account, signing in again
+cannot bring it back. The integration then takes the station off this
+connection, with its entities and its measurement mapping, and says so; the
+forecast and its entities stay. Connect a station again with
+**Configure → Add a weather station**.
+
 ## The rain entities are unavailable
 
 The place is outside radar nowcast coverage, so there is no next hour to

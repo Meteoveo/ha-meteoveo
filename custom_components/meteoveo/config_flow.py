@@ -45,6 +45,7 @@ from .client import (
     MeteoVeoClient,
     MeteoVeoError,
     ServiceUnavailable,
+    StationGone,
 )
 from .const import (
     CONF_EMAIL,
@@ -67,6 +68,7 @@ from .const import (
     SIGNUP_URL,
     TERMS_URL,
 )
+from .entity import async_forget_station_entities
 from .flow_logic import (
     api_language,
     clean_station_id,
@@ -760,7 +762,11 @@ class MeteoVeoConfigFlow(ConfigFlow, domain=DOMAIN):
         """Sign in again; a new integration key replaces the rejected one.
 
         The place and the station stay as they were. If the station's upload
-        key was what got rejected, a new one is issued as well.
+        key was what got rejected, a new one is issued as well -- unless the
+        station no longer exists on the account (deleted on the service, which
+        drops its key too). Then no sign-in can bring it back, so it is taken
+        off the entry and the flow says so, instead of an error the person
+        could only go round in circles with. The forecast stays.
         """
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
@@ -773,7 +779,9 @@ class MeteoVeoConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors[CONF_EMAIL] = "wrong_account"
             else:
                 try:
-                    updates = await self._async_renew(entry, email, user_input[CONF_PASSWORD])
+                    updates, station_gone = await self._async_renew(
+                        entry, email, user_input[CONF_PASSWORD]
+                    )
                 except ApiError as failure:
                     if failure.code == "too_many_keys":
                         return self.async_abort(reason="too_many_keys")
@@ -781,6 +789,8 @@ class MeteoVeoConfigFlow(ConfigFlow, domain=DOMAIN):
                 except MeteoVeoError as failure:
                     errors["base"] = _account_error(failure)
                 else:
+                    if station_gone:
+                        return self._async_detach_station(entry, updates)
                     return self.async_update_reload_and_abort(
                         entry, data={**entry.data, **updates}
                     )
@@ -792,12 +802,39 @@ class MeteoVeoConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"docs_url": DOCS_TROUBLESHOOTING_URL},
         )
 
+    @callback
+    def _async_detach_station(
+        self, entry: ConfigEntry, updates: dict[str, Any]
+    ) -> ConfigFlowResult:
+        """Take a station that no longer exists off the entry, and say so.
+
+        Off the entry goes everything that only meant something for the
+        station: its id, key and reference, and the measurement mapping with
+        the barometer answer. Its entities leave the registry, so they do not
+        linger as ghosts; the forecast entities keep their ids. A station can
+        be connected again from Options -> "Add a weather station".
+        """
+        _LOGGER.info("the station is no longer on the account; it was taken off this entry")
+        async_forget_station_entities(self.hass, entry)
+        station_only = (CONF_STATION_ID, CONF_STATION_KEY, CONF_STATION_REF)
+        data = {k: v for k, v in {**entry.data, **updates}.items() if k not in station_only}
+        options = {
+            k: v
+            for k, v in entry.options.items()
+            if k not in (CONF_MEASUREMENTS, CONF_PRESSURE_KIND)
+        }
+        return self.async_update_reload_and_abort(
+            entry, data=data, options=options, reason="station_removed"
+        )
+
     async def _async_renew(
         self, entry: ConfigEntry, email: str, password: str
-    ) -> dict[str, Any]:
+    ) -> tuple[dict[str, Any], bool]:
+        """New keys for the entry: ``(data updates, whether the station is gone)``."""
         account = _account(self.hass)
         token = await account.async_login(email, password)
         updates: dict[str, Any] = {}
+        station_gone = False
         station_ref = entry.data.get(CONF_STATION_REF)
         if has_station(entry.data) and station_ref is not None:
             try:
@@ -809,10 +846,16 @@ class MeteoVeoConfigFlow(ConfigFlow, domain=DOMAIN):
                     ),
                 )
             except InvalidCredentials:
-                renewed = await account.async_renew_ingest_key(token, station_ref)
-                updates[CONF_STATION_KEY] = renewed["secret"]
-                if renewed.get("ingestId"):
-                    updates[CONF_STATION_ID] = renewed["ingestId"]
+                try:
+                    renewed = await account.async_renew_ingest_key(token, station_ref)
+                except StationGone:
+                    # Only a 404 lands here. A 415, an outage or any other
+                    # refusal propagates and keeps the station on the entry.
+                    station_gone = True
+                else:
+                    updates[CONF_STATION_KEY] = renewed["secret"]
+                    if renewed.get("ingestId"):
+                        updates[CONF_STATION_ID] = renewed["ingestId"]
 
         # The old key goes first, so it does not count against the
         # per-account limit. Revoking an already revoked key is a no-op.
@@ -825,11 +868,11 @@ class MeteoVeoConfigFlow(ConfigFlow, domain=DOMAIN):
             lat=entry.data[CONF_LATITUDE],
             lon=entry.data[CONF_LONGITUDE],
             label=self.hass.config.location_name,
-            station_ref=station_ref if has_station(entry.data) else None,
+            station_ref=station_ref if has_station(entry.data) and not station_gone else None,
         )
         updates[CONF_INTEGRATION_KEY] = issued["key"]
         updates[CONF_KEY_ID] = str(issued["keyId"])
-        return updates
+        return updates, station_gone
 
     @staticmethod
     @callback
