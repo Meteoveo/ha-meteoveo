@@ -447,3 +447,111 @@ async def test_adopt_station_without_an_ingest_id_is_not_usable() -> None:
     session = FakeSession(FakeResponse(200, {"secret": "friss"}))
     with pytest.raises(ServiceUnavailable):
         await AccountClient(session).async_adopt_station("token", 304010)
+
+
+# --- 0.3.7: bodiless requests, and a station the account no longer has -------
+
+
+async def _on_the_wire(monkeypatch, call) -> list[tuple[str, str, str | None]]:
+    """Run ``call`` against a local server and return what actually arrived.
+
+    The fakes above see the keyword arguments, not the request aiohttp builds
+    from them -- and the header that broke renewals (``Content-Type:
+    application/octet-stream`` on a POST without a body) is added by aiohttp
+    itself, below anything a fake can observe. So this goes through a real
+    client session to a server on the loopback interface; nothing leaves the
+    machine: the harness only lets a test that asks for ``socket_enabled``
+    open a socket at all, and connections stay limited to 127.0.0.1.
+    """
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    seen: list[tuple[str, str, str | None]] = []
+
+    async def handler(request: web.Request) -> web.Response:
+        seen.append((request.method, request.path, request.headers.get("Content-Type")))
+        return web.json_response(
+            {"secret": "s", "ingestId": "MVEXAMPLE9", "keyId": "K", "key": "k", "stations": []}
+        )
+
+    app = web.Application()
+    app.router.add_route("*", "/{tail:.*}", handler)
+    async with TestServer(app, host="127.0.0.1") as server:
+        monkeypatch.setattr(
+            "custom_components.meteoveo.client.API_BASE", str(server.make_url("")).rstrip("/")
+        )
+        async with aiohttp.ClientSession() as session:
+            await call(session)
+    return seen
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(
+            lambda s: AccountClient(s).async_renew_ingest_key(TOKEN, 123), id="renew-key"
+        ),
+        pytest.param(
+            lambda s: AccountClient(s).async_adopt_station(TOKEN, 123), id="adopt-station"
+        ),
+        pytest.param(
+            lambda s: AccountClient(s).async_delete_integration_key(TOKEN, "K"),
+            id="delete-key",
+        ),
+        pytest.param(
+            lambda s: MeteoVeoClient(s, integration_key=INTEGRATION_KEY).async_revoke_key(),
+            id="revoke-key",
+        ),
+    ],
+)
+async def test_a_request_without_a_body_declares_no_content_type(
+    monkeypatch, socket_enabled, call
+) -> None:
+    # A body type for a body that does not exist is a claim the service may
+    # refuse -- and did: Fastify answers 415 before the handler runs, so the
+    # renewal of an upload key could never succeed.
+    seen = await _on_the_wire(monkeypatch, call)
+    assert len(seen) == 1
+    method, _, content_type = seen[0]
+    assert content_type is None, f"{method} sent Content-Type: {content_type}"
+
+
+async def test_a_request_with_a_json_body_still_says_so(monkeypatch, socket_enabled) -> None:
+    seen = await _on_the_wire(
+        monkeypatch,
+        lambda s: AccountClient(s).async_create_integration_key(
+            TOKEN, lat=38.92, lon=-0.26, label=None, station_ref=None
+        ),
+    )
+    assert seen[0][2] == "application/json"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param({"error": "ismeretlen allomas"}, id="text-reason"),
+        pytest.param({"error": {"code": "station_not_found"}}, id="coded-reason"),
+        pytest.param(None, id="no-body"),
+    ],
+)
+async def test_renewing_the_key_of_a_station_that_is_gone(body) -> None:
+    # The status decides, not the wording: the service's reason text is not a
+    # contract, and a 404 for this path means the station is not (or no
+    # longer) on the account.
+    from custom_components.meteoveo import client as client_module
+
+    session = FakeSession(FakeResponse(404, body))
+    with pytest.raises(client_module.StationGone):
+        await AccountClient(session).async_renew_ingest_key(TOKEN, 123)
+
+
+@pytest.mark.parametrize("status", [400, 415, 500, 503])
+async def test_other_renewal_failures_do_not_mean_the_station_is_gone(status) -> None:
+    # A 415 (the header fault above) or a server outage says nothing about the
+    # station; taking it off the entry for that would be unrecoverable.
+    from custom_components.meteoveo import client as client_module
+
+    session = FakeSession(FakeResponse(status, {"error": "valami"}))
+    with pytest.raises(client_module.MeteoVeoError) as raised:
+        await AccountClient(session).async_renew_ingest_key(TOKEN, 123)
+    assert not isinstance(raised.value, getattr(client_module, "StationGone", ()))
