@@ -254,10 +254,13 @@ def _own_station_label(station: dict[str, Any], language: str | None = None) -> 
     The name is the owner's own name for their station, which they may see.
     The mark needs no translation; the step's text says what it means. The
     distance uses the decimal mark of Home Assistant's language: a point in
-    English, a comma in Spanish, Catalan and Hungarian ("0,4 km").
+    English, a comma in Spanish, Catalan and Hungarian ("0,4 km"). Under
+    100 m it is left out (0.3.9): a refined place lies at the house, and
+    "0.0 km" only said the station is here.
     """
     parts = [station.get("name") or str(station["stationId"])]
-    if station.get("distanceKm") is not None:
+    distance_km = station.get("distanceKm")
+    if isinstance(distance_km, (int, float)) and distance_km >= 0.1:
         distance = f"{station['distanceKm']:.1f}"
         if not (language or "en").lower().startswith("en"):
             distance = distance.replace(".", ",")
