@@ -104,6 +104,8 @@ def test_every_menu_option_has_a_label(language):
         "add_station",
         # MeteoVeo ADR-0872: the public-visibility switch for the station.
         "visibility",
+        # 0.3.8: which of the account's own stations Home Assistant shows.
+        "own_station",
         "delete_account",
     }
 

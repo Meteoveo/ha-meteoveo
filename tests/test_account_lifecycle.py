@@ -191,7 +191,7 @@ async def test_options_menu_depends_on_the_entry(hass: HomeAssistant) -> None:
     await load(hass, entry)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     # ADR-0866 D9: without a station, the station door is offered here.
-    assert result["menu_options"] == ["location", "add_station", "delete_account"]
+    assert result["menu_options"] == ["location", "add_station", "own_station", "delete_account"]
 
     with_station = MockConfigEntry(
         domain=DOMAIN, data={**ACCOUNT_DATA, **STATION_DATA}, unique_id="OTHER"
@@ -199,7 +199,9 @@ async def test_options_menu_depends_on_the_entry(hass: HomeAssistant) -> None:
     with_station.add_to_hass(hass)
     await load(hass, with_station)
     result = await hass.config_entries.options.async_init(with_station.entry_id)
-    assert result["menu_options"] == ["location", "measurements", "visibility", "delete_account"]
+    assert result["menu_options"] == [
+        "location", "measurements", "visibility", "own_station", "delete_account"
+    ]
 
 
 async def test_changing_the_place(hass: HomeAssistant) -> None:
@@ -210,7 +212,7 @@ async def test_changing_the_place(hass: HomeAssistant) -> None:
 
     with patch(
         "custom_components.meteoveo.client.MeteoVeoClient.async_set_location",
-        new=AsyncMock(return_value={"name": "Otro Pueblo", "lat": 39.47, "lon": -0.38}),
+        new=AsyncMock(return_value={"name": "Otro Pueblo", "lat": 39.47, "lon": -0.376}),
     ) as moved:
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"location": {"latitude": 39.4699, "longitude": -0.3763}}
@@ -218,9 +220,12 @@ async def test_changing_the_place(hass: HomeAssistant) -> None:
         await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    moved.assert_awaited_once_with(39.47, -0.38)
+    # 0.001 degrees (~100 m) since 0.3.8, not 0.01.
+    moved.assert_awaited_once_with(39.47, -0.376)
     assert entry.title == "Otro Pueblo"
-    assert (entry.data["latitude"], entry.data["longitude"]) == (39.47, -0.38)
+    assert (entry.data["latitude"], entry.data["longitude"]) == (39.47, -0.376)
+    # A place chosen here is final: the one-time refinement leaves it alone.
+    assert entry.data["place_refined"] is True
     assert entry.state is ConfigEntryState.LOADED
 
 

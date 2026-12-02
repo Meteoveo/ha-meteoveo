@@ -48,7 +48,7 @@ async def test_the_option_is_offered_only_where_it_makes_sense(hass: HomeAssista
     entry = add_entry(hass, ACCOUNT_DATA)
     await load(hass, entry)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["menu_options"] == ["location", "add_station", "delete_account"]
+    assert result["menu_options"] == ["location", "add_station", "own_station", "delete_account"]
 
     # An entry that already has a station changes its measurements instead.
     with_station = MockConfigEntry(
@@ -57,7 +57,9 @@ async def test_the_option_is_offered_only_where_it_makes_sense(hass: HomeAssista
     with_station.add_to_hass(hass)
     await load(hass, with_station)
     result = await hass.config_entries.options.async_init(with_station.entry_id)
-    assert result["menu_options"] == ["location", "measurements", "visibility", "delete_account"]
+    assert result["menu_options"] == [
+        "location", "measurements", "visibility", "own_station", "delete_account"
+    ]
 
 
 async def test_a_station_key_entry_is_not_offered_it(hass: HomeAssistant) -> None:

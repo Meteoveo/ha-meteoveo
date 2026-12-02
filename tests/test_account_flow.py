@@ -149,16 +149,20 @@ async def test_new_account_without_station(hass: HomeAssistant) -> None:
         CONF_INTEGRATION_KEY: ISSUED["key"],
         CONF_KEY_ID: "EXAMPLEKEY",
         CONF_EMAIL: EMAIL,
+        # The place the service answered with (an older service still says
+        # 0.01 degrees); the one-time refinement is not needed for it.
         "latitude": 38.92,
         "longitude": -0.26,
+        "place_refined": True,
     }
     # Neither the password nor the session token is stored.
     stored = repr(result["data"]) + repr(result["options"])
     assert PASSWORD not in stored and TOKEN not in stored
 
     kwargs = service.async_create_integration_key.await_args.kwargs
-    # The home's exact position is not sent for the forecast: ~1 km is enough.
-    assert (kwargs["lat"], kwargs["lon"]) == (38.92, -0.26)
+    # The home's exact position is not sent for the forecast: 0.001 degrees
+    # (~100 m) is enough, and keeps the elevation of the point right (0.3.8).
+    assert (kwargs["lat"], kwargs["lon"]) == (38.923, -0.261)
     assert kwargs["label"] == "Casa"
     assert kwargs["station_ref"] is None
     service.async_create_station.assert_not_awaited()
