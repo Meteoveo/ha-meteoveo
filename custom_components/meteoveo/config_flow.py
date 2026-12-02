@@ -248,21 +248,26 @@ def _station_details_schema(name: str, sensor_height_cm: int) -> vol.Schema:
     )
 
 
-def _own_station_label(station: dict[str, Any]) -> str:
+def _own_station_label(station: dict[str, Any], language: str | None = None) -> str:
     """"Almiserà wt · 0.4 km", and "· ⏸" for a station that is not reporting.
 
     The name is the owner's own name for their station, which they may see.
-    The mark needs no translation; the step's text says what it means.
+    The mark needs no translation; the step's text says what it means. The
+    distance uses the decimal mark of Home Assistant's language: a point in
+    English, a comma in Spanish, Catalan and Hungarian ("0,4 km").
     """
     parts = [station.get("name") or str(station["stationId"])]
     if station.get("distanceKm") is not None:
-        parts.append(f"{station['distanceKm']:.1f} km")
+        distance = f"{station['distanceKm']:.1f}"
+        if not (language or "en").lower().startswith("en"):
+            distance = distance.replace(".", ",")
+        parts.append(f"{distance} km")
     if station.get("silent"):
         parts.append("⏸")
     return " · ".join(parts)
 
 
-def _own_station_schema(listing: dict[str, Any]) -> vol.Schema:
+def _own_station_schema(listing: dict[str, Any], language: str | None = None) -> vol.Schema:
     """Automatic, one option per own station, or none (0.3.8).
 
     The first and the last option are translated; the station options carry
@@ -271,7 +276,7 @@ def _own_station_schema(listing: dict[str, Any]) -> vol.Schema:
     stations = listing["stations"]
     options = [selector.SelectOptionDict(value=OWN_STATION_AUTO, label=OWN_STATION_AUTO)]
     options += [
-        selector.SelectOptionDict(value=str(s["stationId"]), label=_own_station_label(s))
+        selector.SelectOptionDict(value=str(s["stationId"]), label=_own_station_label(s, language))
         for s in stations
     ]
     options.append(selector.SelectOptionDict(value=OWN_STATION_OFF, label=OWN_STATION_OFF))
@@ -1089,7 +1094,7 @@ class MeteoVeoOptionsFlow(OptionsFlow):
             return self.async_show_form(
                 step_id="own_station",
                 data_schema=self.add_suggested_values_to_schema(
-                    _own_station_schema(self._own_listing), user_input or {}
+                    _own_station_schema(self._own_listing, self.hass.config.language), user_input or {}
                 ),
                 errors=errors,
                 description_placeholders={"docs_url": DOCS_SETUP_URL},
@@ -1114,7 +1119,7 @@ class MeteoVeoOptionsFlow(OptionsFlow):
         self._own_listing = listing
         return self.async_show_form(
             step_id="own_station",
-            data_schema=_own_station_schema(listing),
+            data_schema=_own_station_schema(listing, self.hass.config.language),
             errors=errors,
             description_placeholders={"docs_url": DOCS_SETUP_URL},
         )

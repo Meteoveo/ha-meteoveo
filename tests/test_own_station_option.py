@@ -92,6 +92,26 @@ async def test_the_list_and_the_current_choice(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.parametrize(
+    ("language", "near", "far"),
+    [
+        ("en", "Almiserà wt · 0.4 km", "Garden · 1.2 km · ⏸"),
+        ("es", "Almiserà wt · 0,4 km", "Garden · 1,2 km · ⏸"),
+        ("ca", "Almiserà wt · 0,4 km", "Garden · 1,2 km · ⏸"),
+        ("hu", "Almiserà wt · 0,4 km", "Garden · 1,2 km · ⏸"),
+    ],
+)
+async def test_the_distance_is_written_the_way_the_language_writes_it(
+    hass: HomeAssistant, language, near, far
+) -> None:
+    hass.config.language = language
+    entry = await account_entry(hass)
+    form = await open_step(hass, entry, STATIONS)
+    labels = {o["value"]: o["label"] for o in options_of(form)}
+    assert labels["7"] == near
+    assert labels["9"] == far
+
+
+@pytest.mark.parametrize(
     ("mode", "station_id", "preselected"),
     [("auto", None, "auto"), ("off", None, "off"), ("station", 404, "auto")],
 )
