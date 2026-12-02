@@ -22,7 +22,11 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import InvalidCredentials, MeteoVeoClient, ServiceUnavailable
-from .const import HOME_UPDATE_INTERVAL_S
+from .const import (
+    HOME_UPDATE_INTERVAL_S,
+    MAX_HOME_UPDATE_INTERVAL_S,
+    MIN_HOME_UPDATE_INTERVAL_S,
+)
 from .radar import RadarView
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,9 +36,24 @@ _LOGGER = logging.getLogger(__name__)
 # faster than its inputs.
 UPDATE_INTERVAL = timedelta(minutes=5)
 
-# The service asks not to be polled more often than this; the nowcast behind
-# the next-hour view is itself recomputed every few minutes.
+# Until (and unless) the service says how often to ask, the home view is
+# polled every 5 minutes. Since 0.3.8 each reply may say (`refreshSeconds`).
 HOME_UPDATE_INTERVAL = timedelta(seconds=HOME_UPDATE_INTERVAL_S)
+
+
+def home_update_interval(refresh_seconds: Any) -> timedelta:
+    """The polling interval a home-view reply asks for.
+
+    The service decides (it can slow every client down at once, or speed them
+    up, without a release), but only within 1-15 minutes: a reply that says
+    something odd must neither hammer the service nor leave the forecast stale
+    for hours. Anything that is not a whole number -- including an older
+    service that does not say -- means the default.
+    """
+    if isinstance(refresh_seconds, bool) or not isinstance(refresh_seconds, int):
+        return HOME_UPDATE_INTERVAL
+    seconds = max(MIN_HOME_UPDATE_INTERVAL_S, min(MAX_HOME_UPDATE_INTERVAL_S, refresh_seconds))
+    return timedelta(seconds=seconds)
 
 
 @dataclass
@@ -52,6 +71,9 @@ class MeteoVeoData:
     #: (ADR-0866 D6). The two ``select`` entities set it, the ``camera``
     #: renders it; none of them exists unless the account has Plus.
     radar_view: RadarView = field(default_factory=RadarView)
+    #: The entry's data and options as loaded. A change that leaves them as
+    #: they were (the place refinement's done-mark) does not reload.
+    settings: tuple[dict[str, Any], dict[str, Any]] | None = None
 
 
 type MeteoVeoConfigEntry = ConfigEntry[MeteoVeoData]
@@ -95,7 +117,8 @@ class HomeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Keeps the forecast for the entry's place current.
 
     Conditional requests: the service answers 304 when nothing changed, and
-    the previous data is kept.
+    the previous data is kept. How often it asks is the service's call
+    (:func:`home_update_interval`).
     """
 
     config_entry: MeteoVeoConfigEntry
@@ -144,6 +167,8 @@ class HomeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._etag = etag
         if data is None:
-            # 304 Not Modified.
+            # 304 Not Modified: nothing new, the interval included.
             return self.data
+        # Read by the coordinator when it schedules the next request.
+        self.update_interval = home_update_interval(data.get("refreshSeconds"))
         return data

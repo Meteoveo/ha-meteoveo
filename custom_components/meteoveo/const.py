@@ -20,7 +20,7 @@ API_BASE: Final = "https://www.meteoveo.com/api"
 
 # The integration's own version, sent in the User-Agent so the service can tell
 # released clients apart. A test keeps it equal to manifest.json.
-VERSION: Final = "0.3.7"
+VERSION: Final = "0.3.8"
 USER_AGENT: Final = f"ha-meteoveo/{VERSION}"
 
 # The MeteoVeo account page on the web. An account can be created, and later
@@ -76,15 +76,22 @@ CONF_EMAIL: Final = "email"
 # The service's numeric id of a station created from Home Assistant. The
 # ingest id (CONF_STATION_ID) and key (CONF_STATION_KEY) are what uploads use.
 CONF_STATION_REF: Final = "station_ref"
+# Set once the key's place is at 0.001 degrees, or was deliberately left as
+# it is (0.3.8). Entries made before 0.3.8 hold a 0.01-degree place; they are
+# refined once, in the background, and this stops it from being tried again.
+CONF_PLACE_REFINED: Final = "place_refined"
 
 # Bounds the service accepts for the sensor height above ground.
 MIN_SENSOR_HEIGHT_CM: Final = 10
 MAX_SENSOR_HEIGHT_CM: Final = 5000
 DEFAULT_SENSOR_HEIGHT_CM: Final = 200
 
-# The home view (forecast, next hour, warnings) changes at most every few
-# minutes; the service asks clients not to poll more often than this.
+# The home view (forecast, next hour, warnings) is polled as often as the
+# service says (`refreshSeconds`, 0.3.8), kept within these bounds whatever it
+# says. A service that does not say gets the 5-minute default.
 HOME_UPDATE_INTERVAL_S: Final = 300
+MIN_HOME_UPDATE_INTERVAL_S: Final = 60
+MAX_HOME_UPDATE_INTERVAL_S: Final = 900
 
 # One upload per minute -- the rate consumer stations report at, and the rate
 # the service expects.

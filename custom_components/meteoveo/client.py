@@ -196,6 +196,74 @@ class MeteoVeoClient:
         place = body.get("place") if isinstance(body, dict) else None
         return place if isinstance(place, dict) else {}
 
+    async def async_get_own_stations(self) -> dict[str, Any]:
+        """The account's own stations that can give this place its "now" (0.3.8).
+
+        ``{"mode": "auto"|"station"|"off", "stationId": int|None, "stations":
+        [{"stationId", "name", "distanceKm", "silent"}]}`` -- nearest first, as
+        the service lists them. ``mode`` is this key's current choice; a mode
+        this version does not know reads as ``auto``, which is what the
+        service does when nothing was chosen. A row without a usable id is
+        dropped: an option that cannot be saved is worse than one fewer.
+        """
+        _, body, _ = await _call(
+            self._session,
+            "GET",
+            "/v1/integration/stations",
+            bearer=self._bearer,
+            secrets=(self._bearer,),
+        )
+        body = body if isinstance(body, dict) else {}
+        mode = body.get("mode")
+        stations: list[dict[str, Any]] = []
+        for row in body.get("stations") or []:
+            if not isinstance(row, dict):
+                continue
+            station_id = _whole_number(row.get("stationId"))
+            if station_id is None:
+                continue
+            distance = row.get("distanceKm")
+            stations.append(
+                {
+                    "stationId": station_id,
+                    "name": str(row.get("name") or "").strip(),
+                    "distanceKm": (
+                        float(distance)
+                        if isinstance(distance, (int, float)) and not isinstance(distance, bool)
+                        else None
+                    ),
+                    "silent": row.get("silent") is True,
+                }
+            )
+        return {
+            "mode": mode if mode in OWN_STATION_MODES else "auto",
+            "stationId": _whole_number(body.get("stationId")),
+            "stations": stations,
+        }
+
+    async def async_set_own_station(
+        self, mode: str, station_id: int | None = None
+    ) -> dict[str, Any]:
+        """Save which own station this key's place shows (0.3.8).
+
+        ``auto`` follows the account's setting in the MeteoVeo app, ``off``
+        never uses an own station, ``station`` uses the one given. A station
+        that is not the account's, is retired or cannot serve this place is
+        refused with ``unknown_station`` (:class:`ApiError`).
+        """
+        payload: dict[str, Any] = {"mode": mode}
+        if mode == "station":
+            payload["stationId"] = int(station_id)  # type: ignore[arg-type]
+        _, body, _ = await _call(
+            self._session,
+            "PUT",
+            "/v1/integration/own-station",
+            bearer=self._bearer,
+            payload=payload,
+            secrets=(self._bearer,),
+        )
+        return body if isinstance(body, dict) else {}
+
     async def async_revoke_key(self) -> None:
         """Revoke the integration key. Used when the integration is removed."""
         await _call(
@@ -485,6 +553,17 @@ class AccountClient:
             payload={"password": password, "confirm": confirm},
             secrets=(token, password),
         )
+
+
+#: What the own-station choice can be (0.3.8).
+OWN_STATION_MODES = ("auto", "station", "off")
+
+
+def _whole_number(value: Any) -> int | None:
+    """An id from a response, or None. A bool is not an id, nor is 1.5."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
 
 
 def _require(body: Any, *fields: str) -> dict[str, Any]:

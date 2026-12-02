@@ -62,7 +62,7 @@
       },
       "location": {
         "title": "¿Para dónde quieres la previsión?",
-        "description": "Viene marcada la ubicación de tu casa en Home Assistant; mueve el marcador si quieres otro sitio. MeteoVeo cubre toda España, incluidas Baleares, Canarias, Ceuta y Melilla. El lugar se guarda redondeado a 1 km, aproximadamente.\n\n[Guía de instalación]({docs_url})",
+        "description": "Viene marcada la ubicación de tu casa en Home Assistant; mueve el marcador si quieres otro sitio. MeteoVeo cubre toda España, incluidas Baleares, Canarias, Ceuta y Melilla. El lugar se guarda redondeado a unos 100 m.\n\n[Guía de instalación]({docs_url})",
         "data": {
           "location": "Lugar"
         },
@@ -191,6 +191,7 @@
           "measurements": "Medidas de la estación",
           "visibility": "Visibilidad pública",
           "add_station": "Añadir una estación meteorológica",
+          "own_station": "Mi estación en Home Assistant",
           "delete_account": "Borrar mi cuenta de MeteoVeo"
         }
       },
@@ -238,6 +239,16 @@
         },
         "data_description": {
           "public_display": "Desactivarlo no te quita el Plus, y seguimos usando las medidas para la previsión de la zona."
+        }
+      },
+      "own_station": {
+        "title": "Qué estación mía muestra Home Assistant",
+        "description": "Si una de tus estaciones de MeteoVeo está en el mismo municipio que este lugar, las condiciones actuales —temperatura, humedad, viento— salen de ella, como en la app de MeteoVeo. Elige cuál, o ninguna para usar solo los datos públicos. La previsión no cambia.\n\nUna estación marcada con ⏸ lleva más de 30 minutos sin enviar datos; mientras tanto se usan los datos públicos.\n\n[Guía de instalación]({docs_url})",
+        "data": {
+          "own_station": "Estación"
+        },
+        "data_description": {
+          "own_station": "Automático sigue lo que hayas elegido en la app de MeteoVeo."
         }
       },
       "add_station": {
@@ -306,12 +317,14 @@
       "confirm_mismatch": "Las dos direcciones de correo no coinciden. No se ha borrado nada.",
       "invalid_password": "La contraseña no es correcta. Tu cuenta sigue intacta.",
       "password_required": "Esta cuenta no tiene contraseña. Bórrala desde la app de MeteoVeo o en meteoveo.com.",
-      "location_change_limit": "Puedes cambiar el lugar como máximo 3 veces al día y 10 al mes. Inténtalo más tarde."
+      "location_change_limit": "Puedes cambiar el lugar como máximo 3 veces al día y 10 al mes. Inténtalo más tarde.",
+      "unknown_station": "Esa estación ya no se puede usar aquí: puede que se haya dado de baja o cambiado de sitio. Elige otra, o Automático."
     },
     "abort": {
       "account_deleted": "Tu cuenta de MeteoVeo se ha borrado. La integración se eliminará ahora de Home Assistant por sí sola.",
       "reauth_required": "MeteoVeo ya no acepta la clave de esta conexión. Vuelve a iniciar sesión desde la notificación de Home Assistant y repite el cambio.",
-      "too_many_keys": "Esta cuenta ya tiene 5 conexiones domóticas, el máximo. Quita MeteoVeo de algún Home Assistant o Homey que ya no uses y vuelve a intentarlo."
+      "too_many_keys": "Esta cuenta ya tiene 5 conexiones domóticas, el máximo. Quita MeteoVeo de algún Home Assistant o Homey que ya no uses y vuelve a intentarlo.",
+      "no_own_station": "Ninguna de tus estaciones de MeteoVeo está en este lugar, así que las condiciones actuales salen de los datos públicos. Aquí aparecería una estación tuya del mismo municipio."
     }
   },
   "selector": {
@@ -319,6 +332,12 @@
       "options": {
         "absolute": "Absoluta — la medida en la estación",
         "sea_level": "Relativa — ya reducida al nivel del mar"
+      }
+    },
+    "own_station": {
+      "options": {
+        "auto": "Automático (como en la app de MeteoVeo)",
+        "off": "No usar mi estación (solo datos públicos)"
       }
     }
   },
@@ -513,6 +532,18 @@
           "local": "Alrededor del municipio",
           "region": "Región",
           "spain": "Península y Baleares"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "state_attributes": {
+          "own_station": {
+            "name": "Estación propia"
+          },
+          "own_station_silent": {
+            "name": "Estación propia sin datos"
+          }
         }
       }
     }

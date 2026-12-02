@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 from datetime import timedelta
+from typing import Any
 
-from homeassistant.const import Platform
+from homeassistant.const import CONF_LATITUDE, CONF_LONGITUDE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -19,6 +21,7 @@ from .client import InvalidCredentials, MeteoVeoClient
 from .const import (
     CONF_INTEGRATION_KEY,
     CONF_MEASUREMENTS,
+    CONF_PLACE_REFINED,
     CONF_PRESSURE_KIND,
     CONF_STATION_ID,
     CONF_STATION_KEY,
@@ -129,9 +132,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: MeteoVeoConfigEntry) -> 
             station_view=station.data if station else None,
             home=home.data,
         ),
+        settings=_settings(entry),
     )
     await hass.config_entries.async_forward_entry_setups(entry, platforms_for(entry))
     entry.async_on_unload(entry.add_update_listener(_async_reload_on_change))
+
+    if account and not entry.data.get(CONF_PLACE_REFINED):
+        # In the background: setup never waits for it, nor fails because of it.
+        entry.async_create_background_task(
+            hass, _async_refine_place(hass, entry, client), "meteoveo place refinement"
+        )
 
     if station is not None:
         _start_uploads(hass, entry, client)
@@ -198,8 +208,79 @@ async def async_remove_entry(hass: HomeAssistant, entry: MeteoVeoConfigEntry) ->
         _LOGGER.debug("could not revoke the integration key: %s", type(failure).__name__)
 
 
+def _settings(entry: MeteoVeoConfigEntry) -> tuple[dict[str, Any], dict[str, Any]]:
+    """What the loaded entry was set up from -- all of it but the refinement's
+    done-mark, which changes nothing a reload would pick up."""
+    data = {k: v for k, v in entry.data.items() if k != CONF_PLACE_REFINED}
+    return copy.deepcopy(data), copy.deepcopy(dict(entry.options))
+
+
 async def _async_reload_on_change(
     hass: HomeAssistant, entry: MeteoVeoConfigEntry
 ) -> None:
     """Re-read the configuration after the options or the place changed."""
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is not None and runtime.settings == _settings(entry):
+        return
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def _async_refine_place(
+    hass: HomeAssistant, entry: MeteoVeoConfigEntry, client: MeteoVeoClient
+) -> None:
+    """Move a pre-0.3.8 place from 0.01 to 0.001 degrees, once (0.3.8).
+
+    Until 0.3.8 the key's place was rounded to 0.01 degrees (~1 km). The
+    service corrects the current temperature for the point's elevation, and
+    in hilly country that point can lie a hundred metres above or below the
+    house -- a degree or more off. Most entries were set up on Home
+    Assistant's own home, so when that home lies in the entry's own 0.01-degree
+    cell, the place is moved to it, rounded to 0.001 degrees (~100 m; the
+    exact home is still never sent). The service takes a move inside the cell
+    as a refinement, not as a change of place, so it never counts against the
+    place-change limit.
+
+    * Home in another cell (the place was pinned elsewhere): left alone, and
+      marked so it is never tried again.
+    * Any failure: logged at debug level, the place stays, and the next
+      start tries again.
+    * The place is already finer: nothing to do.
+
+    The successful move reloads the entry once (the place changed), which
+    fetches the forecast for the refined place at once.
+    """
+    try:
+        lat = float(entry.data[CONF_LATITUDE])
+        lon = float(entry.data[CONF_LONGITUDE])
+    except (KeyError, TypeError, ValueError):
+        return
+    if round(lat, 2) != lat or round(lon, 2) != lon:
+        return
+
+    home_lat, home_lon = hass.config.latitude, hass.config.longitude
+    if (
+        home_lat is None
+        or home_lon is None
+        or round(home_lat, 2) != lat
+        or round(home_lon, 2) != lon
+    ):
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_PLACE_REFINED: True}
+        )
+        return
+
+    new_lat, new_lon = round(home_lat, 3), round(home_lon, 3)
+    try:
+        place = await client.async_set_location(new_lat, new_lon)
+    except Exception as failure:  # noqa: BLE001 - a start must never fail over it
+        _LOGGER.debug("the place could not be refined yet: %s", type(failure).__name__)
+        return
+    hass.config_entries.async_update_entry(
+        entry,
+        data={
+            **entry.data,
+            CONF_LATITUDE: place.get("lat", new_lat),
+            CONF_LONGITUDE: place.get("lon", new_lon),
+            CONF_PLACE_REFINED: True,
+        },
+    )

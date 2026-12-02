@@ -76,7 +76,10 @@ The first two continue with:
 
 1. **The place** — your Home Assistant home is preselected; drag the pin to
    change it. MeteoVeo covers Spain, including the Balearic and Canary
-   Islands, Ceuta and Melilla. The place is stored rounded to about 1 km.
+   Islands, Ceuta and Melilla. The place is stored rounded to about 100 m
+   (0.001°; your exact home is never sent). Entries set up before 0.3.8 had
+   about 1 km; if Home Assistant's home lies within that same square, the
+   place is refined to it once, automatically.
 2. **"Do you have a weather station in Home Assistant?"** — answer no and
    you are done. Answer yes to give it a name and sensor height and to map
    its entities (every field optional); readings are then uploaded once a
@@ -111,7 +114,7 @@ upload key is stored as well.
 
 | Entity | Meaning |
 |---|---|
-| `weather.meteoveo_<town>` | Current conditions, hourly forecast (48 h) and daily forecast (7 days). The daily rain probability is MeteoVeo's own figure, not AEMET's — see [probability](https://github.com/Meteoveo/ha-meteoveo/blob/main/docs/probability.md). Attribution to the data sources is in the entity's attributes. |
+| `weather.meteoveo_<town>` | Current conditions, hourly forecast (48 h) and daily forecast (7 days). The daily rain probability is MeteoVeo's own figure, not AEMET's — see [probability](https://github.com/Meteoveo/ha-meteoveo/blob/main/docs/probability.md). Attribution to the data sources is in the entity's attributes. When one of your own MeteoVeo stations gives the conditions now (as in the MeteoVeo app), `own_station` names it and `own_station_silent` says whether it has stopped reporting (then the public data stands in). The forecast is refreshed as often as MeteoVeo asks — between 1 and 15 minutes, every 5 minutes if it does not say. |
 | `binary_sensor.meteoveo_<town>_rain_in_the_next_hour` | On when rain is expected within 60 minutes. Attributes: `rain_now`, `starts_at`, `ends_at`, `issued_at`, `age_minutes`, and `steps` — ten-minute steps with `band` (`none`, `light`, `moderate`, `heavy`), `source` (`radar` or `model`) and `uncertain`. Unavailable outside nowcast coverage. |
 | `sensor.meteoveo_<town>_rain_start` / `_rain_end` | When the next rain starts / when the current rain stops (timestamps). |
 | `sensor.meteoveo_<town>_weather_warnings` | Number of active official warnings; `highest_level` (`none`, `yellow`, `orange`, `red`) and the `warnings` list as attributes — each warning with its AEMET level, phenomenon, probability band, headline and validity. If the service says nothing about warnings at all, this is `unknown` rather than `0`: not knowing is not the same as there being none. |
@@ -290,6 +293,11 @@ automation:
   in again (a key already issued cannot be attached to a station afterwards,
   so a new one is issued), name the station, give the sensor height and map
   the measurements. The place, the entity IDs and the history stay.
+- **My station in Home Assistant** — account entries. If one of your own
+  MeteoVeo stations is in the same municipality as the place, the conditions
+  now come from it, as in the MeteoVeo app. Pick which one (with several), or
+  none for the public data only; *Automatic* follows the app. The forecast
+  itself does not change.
 - **Delete my MeteoVeo account** — see below.
 
 ## If MeteoVeo asks you to sign in again

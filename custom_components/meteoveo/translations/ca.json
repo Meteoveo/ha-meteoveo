@@ -62,7 +62,7 @@
       },
       "location": {
         "title": "Per a on vols la previsió?",
-        "description": "Ve marcada la casa de Home Assistant; mou el marcador per canviar-la. MeteoVeo cobreix Espanya, les Balears, les Canàries, Ceuta i Melilla. Desem el lloc arrodonit a 1 km, aproximadament.\n\n[Guia d'instal·lació]({docs_url})",
+        "description": "Ve marcada la casa de Home Assistant; mou el marcador per canviar-la. MeteoVeo cobreix Espanya, les Balears, les Canàries, Ceuta i Melilla. Desem el lloc arrodonit a uns 100 m.\n\n[Guia d'instal·lació]({docs_url})",
         "data": {
           "location": "Lloc"
         },
@@ -191,6 +191,7 @@
           "measurements": "Mesures de l'estació",
           "visibility": "Visibilitat pública",
           "add_station": "Afegir una estació meteorològica",
+          "own_station": "La meva estació a Home Assistant",
           "delete_account": "Eliminar el meu compte de MeteoVeo"
         }
       },
@@ -238,6 +239,16 @@
         },
         "data_description": {
           "public_display": "Desactivar-ho no et lleva el Plus, i continuem usant les mesures per a la previsió de la zona."
+        }
+      },
+      "own_station": {
+        "title": "Quina de les meves estacions mostra Home Assistant",
+        "description": "Si una de les teves estacions de MeteoVeo és al mateix municipi que aquest lloc, les condicions actuals —temperatura, humitat, vent— surten d'aquesta estació, com a l'app de MeteoVeo. Tria quina, o cap per fer servir només les dades públiques. La previsió no canvia.\n\nUna estació marcada amb ⏸ fa més de 30 minuts que no envia dades; mentrestant es fan servir les dades públiques.\n\n[Guia d'instal·lació]({docs_url})",
+        "data": {
+          "own_station": "Estació"
+        },
+        "data_description": {
+          "own_station": "Automàtic segueix el que hagis triat a l'app de MeteoVeo."
         }
       },
       "add_station": {
@@ -306,12 +317,14 @@
       "confirm_mismatch": "Els dos correus no coincideixen.",
       "invalid_password": "Contrasenya incorrecta.",
       "password_required": "Aquest compte no té contrasenya. Elimina'l des de l'app de MeteoVeo o a meteoveo.com.",
-      "location_change_limit": "Pots canviar el lloc com a màxim 3 vegades al dia i 10 al mes. Torna-ho a provar més tard."
+      "location_change_limit": "Pots canviar el lloc com a màxim 3 vegades al dia i 10 al mes. Torna-ho a provar més tard.",
+      "unknown_station": "Aquesta estació ja no es pot fer servir aquí: potser s'ha donat de baixa o ha canviat de lloc. Tria'n una altra, o Automàtic."
     },
     "abort": {
       "account_deleted": "El teu compte de MeteoVeo s'ha eliminat. La integració es treu sola ara.",
       "reauth_required": "MeteoVeo ja no accepta la clau d'aquesta connexió. Torna a iniciar la sessió des de l'avís i repeteix el canvi.",
-      "too_many_keys": "Aquest compte ja té 5 connexions domòtiques, el màxim. Treu MeteoVeo d'algun Home Assistant o Homey que ja no facis servir i torna-ho a provar."
+      "too_many_keys": "Aquest compte ja té 5 connexions domòtiques, el màxim. Treu MeteoVeo d'algun Home Assistant o Homey que ja no facis servir i torna-ho a provar.",
+      "no_own_station": "Cap de les teves estacions de MeteoVeo no és en aquest lloc, així que les condicions actuals surten de les dades públiques. Aquí hi sortiria una estació teva del mateix municipi."
     }
   },
   "selector": {
@@ -319,6 +332,12 @@
       "options": {
         "absolute": "Absoluta — la mesurada a l'estació",
         "sea_level": "Relativa — ja reduïda al nivell del mar"
+      }
+    },
+    "own_station": {
+      "options": {
+        "auto": "Automàtic (com a l'app de MeteoVeo)",
+        "off": "No fer servir la meva estació (només dades públiques)"
       }
     }
   },
@@ -513,6 +532,18 @@
           "local": "Al voltant del municipi",
           "region": "Regió",
           "spain": "Península i Balears"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "state_attributes": {
+          "own_station": {
+            "name": "Estació pròpia"
+          },
+          "own_station_silent": {
+            "name": "Estació pròpia sense dades"
+          }
         }
       }
     }

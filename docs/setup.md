@@ -40,8 +40,11 @@ station.
 
 Your Home Assistant home is preselected on the map; drag the pin to change
 it. MeteoVeo covers Spain, including the Balearic and Canary Islands, Ceuta
-and Melilla. The place is sent and stored rounded to about 1 km — the
-forecast does not need your exact address.
+and Melilla. The place is sent and stored rounded to about 100 m (0.001°) —
+the forecast does not need your exact address. (Before 0.3.8 it was about
+1 km. An older entry whose place lies in the same 0.01° square as Home
+Assistant's home is refined to the home once, automatically; a place pinned
+elsewhere is left as it is.)
 
 The entry and its device are named after the town MeteoVeo resolves the
 place to.
@@ -116,6 +119,12 @@ The integration's **Configure** button offers:
 - **Add a weather station** (account entries without one) — it signs you in
   again, because a key that has already been issued cannot be attached to a
   station afterwards; a new one is issued and the entity IDs stay.
+- **My station in Home Assistant** (account entries) — which of your own
+  MeteoVeo stations in the place's municipality gives the conditions now:
+  *Automatic* (as in the MeteoVeo app), a particular one, or none (public data
+  only). A station marked ⏸ has not reported for more than 30 minutes; until
+  it does, the public data stands in. Without an own station at the place,
+  the option says so and changes nothing.
 - **Delete my MeteoVeo account** — irreversible; asks for your email, your
   password, and your email once more. An App Store or Google Play
   subscription is not cancelled by this; cancel it in the store.

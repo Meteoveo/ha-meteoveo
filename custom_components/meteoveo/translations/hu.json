@@ -62,7 +62,7 @@
       },
       "location": {
         "title": "Hova kéred az előrejelzést?",
-        "description": "A Home Assistant otthona van kijelölve; a jelölő húzásával módosíthatod. A MeteoVeo Spanyolországot fedi le, a Baleár- és a Kanári-szigetekkel, Ceutával és Melillával együtt. A helyet kb. 1 km-re kerekítve tároljuk.\n\n[Telepítési útmutató]({docs_url})",
+        "description": "A Home Assistant otthona van kijelölve; a jelölő húzásával módosíthatod. A MeteoVeo Spanyolországot fedi le, a Baleár- és a Kanári-szigetekkel, Ceutával és Melillával együtt. A helyet kb. 100 m-re kerekítve tároljuk.\n\n[Telepítési útmutató]({docs_url})",
         "data": {
           "location": "Hely"
         },
@@ -191,6 +191,7 @@
           "measurements": "Az állomás mérései",
           "visibility": "Nyilvános megjelenítés",
           "add_station": "Időjárás-állomás hozzáadása",
+          "own_station": "Az állomásom a Home Assistantben",
           "delete_account": "A MeteoVeo-fiókom törlése"
         }
       },
@@ -238,6 +239,16 @@
         },
         "data_description": {
           "public_display": "A kikapcsolás nem veszi el a Plust, és a méréseket továbbra is használjuk a környék előrejelzéséhez."
+        }
+      },
+      "own_station": {
+        "title": "Melyik állomásomat mutassa a Home Assistant",
+        "description": "Ha egy saját MeteoVeo-állomásod ugyanazon a településen van, mint ez a hely, a mostani állapot — hőmérséklet, páratartalom, szél — abból jön, ahogy a MeteoVeo appban is. Válaszd ki, melyikből, vagy egyikből sem, ha csak a nyilvános adatokat szeretnéd. Az előrejelzés nem változik.\n\nA ⏸ jelű állomás több mint 30 perce nem küldött adatot; addig a nyilvános adatok helyettesítik.\n\n[Telepítési útmutató]({docs_url})",
+        "data": {
+          "own_station": "Állomás"
+        },
+        "data_description": {
+          "own_station": "Az Automatikus azt követi, amit a MeteoVeo appban választottál."
         }
       },
       "add_station": {
@@ -306,12 +317,14 @@
       "confirm_mismatch": "A két e-mail-cím nem egyezik.",
       "invalid_password": "Hibás jelszó.",
       "password_required": "Ennek a fióknak nincs jelszava. A MeteoVeo appban vagy a meteoveo.com-on töröld.",
-      "location_change_limit": "A helyet naponta legfeljebb 3-szor, havonta legfeljebb 10-szer lehet módosítani. Próbáld újra később."
+      "location_change_limit": "A helyet naponta legfeljebb 3-szor, havonta legfeljebb 10-szer lehet módosítani. Próbáld újra később.",
+      "unknown_station": "Ez az állomás itt már nem használható — lehet, hogy megszűnt, vagy máshová került. Válassz másikat, vagy az Automatikust."
     },
     "abort": {
       "account_deleted": "A MeteoVeo-fiókodat töröltük. Az integráció most eltávolítja magát.",
       "reauth_required": "A MeteoVeo már nem fogadja el ennek a kapcsolatnak a kulcsát. Lépj be újra az értesítésből, aztán próbáld újra.",
-      "too_many_keys": "Ehhez a fiókhoz már 5 okosotthon-kapcsolat tartozik, ez a maximum. Távolítsd el a MeteoVeót egy már nem használt Home Assistantből vagy Homeyból, és próbáld újra."
+      "too_many_keys": "Ehhez a fiókhoz már 5 okosotthon-kapcsolat tartozik, ez a maximum. Távolítsd el a MeteoVeót egy már nem használt Home Assistantből vagy Homeyból, és próbáld újra.",
+      "no_own_station": "Egyik MeteoVeo-állomásod sincs ezen a helyen, ezért a mostani állapot a nyilvános adatokból jön. Ha ugyanazon a településen lenne egy állomásod, itt felajánlanánk."
     }
   },
   "selector": {
@@ -319,6 +332,12 @@
       "options": {
         "absolute": "Abszolút — az állomáson mért",
         "sea_level": "Relatív — tengerszintre átszámított"
+      }
+    },
+    "own_station": {
+      "options": {
+        "auto": "Automatikus (ahogy a MeteoVeo appban)",
+        "off": "Ne használja az állomásomat (csak nyilvános adatok)"
       }
     }
   },
@@ -513,6 +532,18 @@
           "local": "A település körül",
           "region": "Régió",
           "spain": "Félsziget és a Baleárok"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "state_attributes": {
+          "own_station": {
+            "name": "Saját állomás"
+          },
+          "own_station_silent": {
+            "name": "A saját állomás nem küld adatot"
+          }
         }
       }
     }

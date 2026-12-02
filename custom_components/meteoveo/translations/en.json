@@ -62,7 +62,7 @@
       },
       "location": {
         "title": "Where do you want the forecast for?",
-        "description": "Your Home Assistant home is preselected; move the pin to change it. MeteoVeo covers Spain, including the Balearic and Canary Islands, Ceuta and Melilla. The place is stored rounded to about 1 km.\n\n[Setup guide]({docs_url})",
+        "description": "Your Home Assistant home is preselected; move the pin to change it. MeteoVeo covers Spain, including the Balearic and Canary Islands, Ceuta and Melilla. The place is stored rounded to about 100 m.\n\n[Setup guide]({docs_url})",
         "data": {
           "location": "Place"
         },
@@ -191,6 +191,7 @@
           "measurements": "Station measurements",
           "visibility": "Public visibility",
           "add_station": "Add a weather station",
+          "own_station": "My station in Home Assistant",
           "delete_account": "Delete my MeteoVeo account"
         }
       },
@@ -238,6 +239,16 @@
         },
         "data_description": {
           "public_display": "Switching this off does not take away your Plus, and we keep using the readings for the area forecast."
+        }
+      },
+      "own_station": {
+        "title": "Which of my stations Home Assistant shows",
+        "description": "When one of your own MeteoVeo stations is in the same municipality as this place, the conditions now — temperature, humidity, wind — come from it, as in the MeteoVeo app. Pick which one, or none to use the public data only. The forecast does not change.\n\nA station marked ⏸ has not reported for more than 30 minutes; until it does, the public data stands in.\n\n[Setup guide]({docs_url})",
+        "data": {
+          "own_station": "Station"
+        },
+        "data_description": {
+          "own_station": "Automatic follows the choice made in the MeteoVeo app."
         }
       },
       "add_station": {
@@ -306,12 +317,14 @@
       "confirm_mismatch": "The two email addresses do not match.",
       "invalid_password": "Wrong password.",
       "password_required": "This account has no password. Delete it in the MeteoVeo app or on meteoveo.com instead.",
-      "location_change_limit": "You can change the place at most 3 times a day and 10 times a month. Try again later."
+      "location_change_limit": "You can change the place at most 3 times a day and 10 times a month. Try again later.",
+      "unknown_station": "That station cannot be used here any more — it may have been retired or moved. Pick another one, or Automatic."
     },
     "abort": {
       "account_deleted": "Your MeteoVeo account has been deleted. The integration now removes itself.",
       "reauth_required": "MeteoVeo no longer accepts this connection's key. Sign in again from the notification, then retry.",
-      "too_many_keys": "This account already has 5 home-automation connections, the maximum. Remove MeteoVeo from a Home Assistant or Homey you no longer use, then try again."
+      "too_many_keys": "This account already has 5 home-automation connections, the maximum. Remove MeteoVeo from a Home Assistant or Homey you no longer use, then try again.",
+      "no_own_station": "None of your MeteoVeo stations is at this place, so the conditions now come from the public data. A station of yours in the same municipality would be offered here."
     }
   },
   "selector": {
@@ -319,6 +332,12 @@
       "options": {
         "absolute": "Absolute — measured at the station",
         "sea_level": "Relative — already reduced to sea level"
+      }
+    },
+    "own_station": {
+      "options": {
+        "auto": "Automatic (as in the MeteoVeo app)",
+        "off": "Don't use my station (public data only)"
       }
     }
   },
@@ -513,6 +532,18 @@
           "local": "Around the town",
           "region": "Region",
           "spain": "Peninsula and Balearics"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "state_attributes": {
+          "own_station": {
+            "name": "Own station"
+          },
+          "own_station_silent": {
+            "name": "Own station not reporting"
+          }
         }
       }
     }

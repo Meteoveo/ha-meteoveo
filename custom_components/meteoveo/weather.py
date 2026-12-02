@@ -101,6 +101,22 @@ class MeteoVeoWeather(SingleCoordinatorWeatherEntity[HomeCoordinator]):
         return (current_hour(self.coordinator.data, dt_util.utcnow()) or {}).get("uvIndex")
 
     @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Which of the account's own stations gives the conditions now (0.3.8).
+
+        Only when one does, or would but has gone silent (then the public
+        data stands in, and ``own_station_silent`` says so). The name is the
+        owner's own name for the station, shown in the owner's Home Assistant.
+        """
+        own = (self.coordinator.data or {}).get("ownStation")
+        if not isinstance(own, dict):
+            return None
+        return {
+            "own_station": own.get("name"),
+            "own_station_silent": own.get("silent") is True,
+        }
+
+    @property
     def attribution(self) -> str | None:
         return (self.coordinator.data or {}).get("attribution")
 

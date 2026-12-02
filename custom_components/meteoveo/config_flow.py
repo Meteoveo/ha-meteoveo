@@ -27,6 +27,7 @@ import voluptuous as vol
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -52,6 +53,7 @@ from .const import (
     CONF_INTEGRATION_KEY,
     CONF_KEY_ID,
     CONF_MEASUREMENTS,
+    CONF_PLACE_REFINED,
     CONF_PRESSURE_KIND,
     CONF_STATION_ID,
     CONF_STATION_KEY,
@@ -101,6 +103,11 @@ CONF_CONFIRM = "confirm"
 CONF_PUBLIC_DISPLAY = "public_display"
 # MeteoVeo ADR-0866 D12: melyik MEGLEVO allomast kotjuk be.
 CONF_STATION_CHOICE = "station"
+# 0.3.8: which own station gives this place its "now" -- "auto", "off", or a
+# station id.
+CONF_OWN_STATION = "own_station"
+OWN_STATION_AUTO = "auto"
+OWN_STATION_OFF = "off"
 
 _EMAIL = selector.TextSelector(
     selector.TextSelectorConfig(type=selector.TextSelectorType.EMAIL, autocomplete="username")
@@ -241,6 +248,55 @@ def _station_details_schema(name: str, sensor_height_cm: int) -> vol.Schema:
     )
 
 
+def _own_station_label(station: dict[str, Any]) -> str:
+    """"Almiserà wt · 0.4 km", and "· ⏸" for a station that is not reporting.
+
+    The name is the owner's own name for their station, which they may see.
+    The mark needs no translation; the step's text says what it means.
+    """
+    parts = [station.get("name") or str(station["stationId"])]
+    if station.get("distanceKm") is not None:
+        parts.append(f"{station['distanceKm']:.1f} km")
+    if station.get("silent"):
+        parts.append("⏸")
+    return " · ".join(parts)
+
+
+def _own_station_schema(listing: dict[str, Any]) -> vol.Schema:
+    """Automatic, one option per own station, or none (0.3.8).
+
+    The first and the last option are translated; the station options carry
+    the station's own name, which no translation could know.
+    """
+    stations = listing["stations"]
+    options = [selector.SelectOptionDict(value=OWN_STATION_AUTO, label=OWN_STATION_AUTO)]
+    options += [
+        selector.SelectOptionDict(value=str(s["stationId"]), label=_own_station_label(s))
+        for s in stations
+    ]
+    options.append(selector.SelectOptionDict(value=OWN_STATION_OFF, label=OWN_STATION_OFF))
+    current = OWN_STATION_AUTO
+    if listing["mode"] == "off":
+        current = OWN_STATION_OFF
+    elif listing["mode"] == "station" and any(
+        s["stationId"] == listing["stationId"] for s in stations
+    ):
+        # A chosen station that is no longer usable here is not offered; the
+        # service then follows the app, so "automatic" is the honest default.
+        current = str(listing["stationId"])
+    return vol.Schema(
+        {
+            vol.Required(CONF_OWN_STATION, default=current): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=options,
+                    translation_key=CONF_OWN_STATION,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            )
+        }
+    )
+
+
 def _location_schema(lat: float, lon: float) -> vol.Schema:
     return vol.Schema(
         {
@@ -268,12 +324,16 @@ def _station_place(hass: HomeAssistant, place_lat: float, place_lon: float) -> t
 
 
 def _key_place(lat: float, lon: float) -> tuple[float, float]:
-    """The place as the integration key gets it: ~1 km, like the service stores it.
+    """The place as the integration key gets it: 0.001 degrees (~100 m), like
+    the service stores it.
 
     The forecast does not need the exact position of someone's home, so the
-    exact position is never sent for it.
+    exact position is never sent for it. Until 0.3.8 this was 0.01 degrees
+    (~1 km) -- but the service corrects the current temperature for the
+    point's elevation, and in hilly country a point a kilometre away can lie
+    a hundred metres higher than the house. At ~100 m that error is negligible.
     """
-    return round(lat, 2), round(lon, 2)
+    return round(lat, 3), round(lon, 3)
 
 
 async def _verify(hass: Any, credentials: Credentials) -> dict[str, Any]:
@@ -699,6 +759,8 @@ class MeteoVeoConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_EMAIL: self._email,
             CONF_LATITUDE: place.get("lat", key_lat),
             CONF_LONGITUDE: place.get("lon", key_lon),
+            # Chosen at 0.001 degrees: nothing for the one-time refinement.
+            CONF_PLACE_REFINED: True,
         }
         options: dict[str, Any] = {}
         if station:
@@ -881,7 +943,8 @@ class MeteoVeoConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class MeteoVeoOptionsFlow(OptionsFlow):
-    """Place, measurement mapping, adding a station, and deleting the account."""
+    """Place, measurement mapping, adding a station, the own station shown,
+    and deleting the account."""
 
     def __init__(self) -> None:
         # Only while the "add a station" flow is open, and never stored: the
@@ -894,6 +957,9 @@ class MeteoVeoOptionsFlow(OptionsFlow):
         # ADR-0866 D12: a fiok meglevo allomasai, es amelyiket bekotjuk.
         self._stations: list[dict[str, Any]] = []
         self._adopt_station_id: int | None = None
+        # 0.3.8: the own stations as last listed, for showing the form again
+        # after a refused save without asking the service twice.
+        self._own_listing: dict[str, Any] | None = None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         data = self.config_entry.data
@@ -911,6 +977,9 @@ class MeteoVeoOptionsFlow(OptionsFlow):
             # to add -- the measurements are what changes.
             options.append("add_station")
         if is_account_entry(data):
+            # 0.3.8: which own station gives this place its "now". It is a
+            # choice on the integration key, so a station-key entry has none.
+            options.append("own_station")
             options.append("delete_account")
         return self.async_show_menu(
             step_id="init",
@@ -971,6 +1040,83 @@ class MeteoVeoOptionsFlow(OptionsFlow):
             # The reciprocity page is the one that says switching this off does
             # NOT take Plus away -- which is the question people ask here.
             description_placeholders={"docs_url": DOCS_RECIPROCITY_URL},
+        )
+
+    async def async_step_own_station(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Which of the account's own stations Home Assistant shows (0.3.8).
+
+        The MeteoVeo app shows an account's own station as the conditions at
+        its place; so does the home view. Someone with several stations picks
+        one here -- or none, for the public data only. The choice is stored on
+        the service, per integration key, and read from there: a copy in the
+        entry could disagree with it.
+
+        With no own station that can serve this place, the step ends with a
+        message instead of a form with nothing to choose.
+        """
+        entry = self.config_entry
+        errors: dict[str, str] = {}
+        client = MeteoVeoClient(
+            async_get_clientsession(self.hass),
+            integration_key=entry.data[CONF_INTEGRATION_KEY],
+        )
+
+        if user_input is not None and CONF_OWN_STATION in user_input:
+            choice = str(user_input[CONF_OWN_STATION])
+            if choice in (OWN_STATION_AUTO, OWN_STATION_OFF):
+                mode, station_id = choice, None
+            else:
+                mode, station_id = "station", int(choice)
+            try:
+                await client.async_set_own_station(mode, station_id)
+            except InvalidCredentials:
+                entry.async_start_reauth(self.hass)
+                return self.async_abort(reason="reauth_required")
+            except ApiError as failure:
+                errors["base"] = (
+                    "unknown_station" if failure.code == "unknown_station" else "unknown"
+                )
+            except MeteoVeoError:
+                errors["base"] = "cannot_connect"
+            else:
+                await _async_refresh_home(entry)
+                return self.async_create_entry(data=dict(entry.options))
+
+        if errors and self._own_listing is not None:
+            # A refused save: the same list again, with what was picked.
+            return self.async_show_form(
+                step_id="own_station",
+                data_schema=self.add_suggested_values_to_schema(
+                    _own_station_schema(self._own_listing), user_input or {}
+                ),
+                errors=errors,
+                description_placeholders={"docs_url": DOCS_SETUP_URL},
+            )
+
+        try:
+            listing = await client.async_get_own_stations()
+        except InvalidCredentials:
+            entry.async_start_reauth(self.hass)
+            return self.async_abort(reason="reauth_required")
+        except MeteoVeoError:
+            # Nothing to choose from: an empty form whose submit asks again.
+            return self.async_show_form(
+                step_id="own_station",
+                data_schema=vol.Schema({}),
+                errors={"base": "cannot_connect"},
+                description_placeholders={"docs_url": DOCS_SETUP_URL},
+            )
+        if not listing["stations"]:
+            return self.async_abort(reason="no_own_station")
+
+        self._own_listing = listing
+        return self.async_show_form(
+            step_id="own_station",
+            data_schema=_own_station_schema(listing),
+            errors=errors,
+            description_placeholders={"docs_url": DOCS_SETUP_URL},
         )
 
     async def async_step_measurements(
@@ -1107,10 +1253,10 @@ class MeteoVeoOptionsFlow(OptionsFlow):
         lon = float(entry.data[CONF_LONGITUDE])
         # THE STATION'S OWN POSITION, not the entry's place (ADR-0866 D9).
         #
-        # The entry keeps the place ROUNDED to 0.01 degrees (~1 km) - it only has to
-        # pick a forecast point. A station is a measurement: its coordinates end up in
-        # the radar-gauge pairing and in the neighbour logic, so a kilometre of error
-        # is not a cosmetic matter. The setup flow therefore stores 4 decimals (~11 m)
+        # The entry keeps the place ROUNDED to 0.001 degrees (~100 m; 0.01 before
+        # 0.3.8) - it only has to pick a forecast point. A station is a measurement:
+        # its coordinates end up in the radar-gauge pairing and in the neighbour
+        # logic, so even a hundred metres of error is not a cosmetic matter. The setup flow therefore stores 4 decimals (~11 m)
         # of the pin the person placed, and that pin is gone by the time this option
         # runs.
         #
@@ -1230,6 +1376,9 @@ class MeteoVeoOptionsFlow(OptionsFlow):
                             **entry.data,
                             CONF_LATITUDE: place.get("lat", key_lat),
                             CONF_LONGITUDE: place.get("lon", key_lon),
+                            # A place chosen here is final: the one-time
+                            # refinement (0.3.8) must not move it.
+                            CONF_PLACE_REFINED: True,
                         },
                     )
                     return self.async_create_entry(data=dict(entry.options))
@@ -1289,6 +1438,13 @@ class MeteoVeoOptionsFlow(OptionsFlow):
             errors=errors,
             description_placeholders={"docs_url": DOCS_TROUBLESHOOTING_URL},
         )
+
+
+async def _async_refresh_home(entry: ConfigEntry) -> None:
+    """Fetch the home view now, so a changed choice shows at once."""
+    if entry.state is not ConfigEntryState.LOADED:
+        return
+    await entry.runtime_data.home.async_request_refresh()
 
 
 async def _async_after_account_deleted(hass: HomeAssistant, email: str) -> None:

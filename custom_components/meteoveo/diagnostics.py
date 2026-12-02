@@ -41,6 +41,7 @@ TO_REDACT = {
     "token",
     "key",
     "keyId",
+    "stationId",
 }
 
 
@@ -62,6 +63,18 @@ async def async_get_config_entry_diagnostics(
         # playback is set to show. Neither is a secret, and both decide
         # which entities exist at all.
         "level": (runtime.home.data or {}).get("level"),
+        # 0.3.8: whether one of the account's own stations gives the place
+        # its "now" (its name is redacted), and how often the service asked
+        # to be polled.
+        "own_station": async_redact_data(
+            (runtime.home.data or {}).get("ownStation") or {}, TO_REDACT
+        )
+        or None,
+        "refresh_seconds": (
+            int(runtime.home.update_interval.total_seconds())
+            if runtime.home.update_interval
+            else None
+        ),
         "radar_view": {
             "window": runtime.radar_view.window,
             "extent": runtime.radar_view.extent,
