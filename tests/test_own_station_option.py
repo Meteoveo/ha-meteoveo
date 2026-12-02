@@ -92,6 +92,31 @@ async def test_the_list_and_the_current_choice(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.parametrize(
+    ("distance", "silent", "label"),
+    [
+        # A refined place lies at the house: the station is "here", and "0.0 km" said nothing.
+        (0.0, False, "Almiserà wt"),
+        (0.04, False, "Almiserà wt"),
+        (0.0, True, "Almiserà wt · ⏸"),
+        (0.1, False, "Almiserà wt · 0.1 km"),
+        (0.42, False, "Almiserà wt · 0.4 km"),
+    ],
+)
+async def test_a_station_under_100_m_away_is_shown_without_a_distance(
+    hass: HomeAssistant, distance, silent, label
+) -> None:
+    hass.config.language = "en"
+    entry = await account_entry(hass)
+    listing = {
+        **STATIONS,
+        "stations": [{"stationId": 7, "name": "Almiserà wt", "distanceKm": distance, "silent": silent}],
+    }
+    form = await open_step(hass, entry, listing)
+    labels = {o["value"]: o["label"] for o in options_of(form)}
+    assert labels["7"] == label
+
+
+@pytest.mark.parametrize(
     ("language", "near", "far"),
     [
         ("en", "Almiserà wt · 0.4 km", "Garden · 1.2 km · ⏸"),
