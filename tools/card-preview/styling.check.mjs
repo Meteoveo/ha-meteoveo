@@ -152,9 +152,29 @@ try {
     e.setConfig({ entity });
     const style = document.createElement("style");
     style.textContent = `#parts::part(name) { font-size: 21px; } #parts::part(temperature) { font-weight: 700; }
-      #parts::part(daily-probability) { background: rgb(1, 2, 3); } #parts::part(hourly-probability) { color: rgb(4, 5, 6); }`;
+      #parts::part(daily-probability) { background: rgb(1, 2, 3); } #parts::part(hourly-probability) { color: rgb(4, 5, 6); }
+      #parts::part(probability) { padding: 2px 7px; }`;
     area.append(style, e);
     e.hass = hass;
+
+    // 6. ::part from the card's own card-mod, the form docs/card.md gives for a dashboard.
+    const f = document.createElement("hui-card");
+    f.id = "cardmod-part";
+    f.config = { type: "custom:meteoveo-card", entity, card_mod: { style: ":host::part(temperature) { font-weight: 800; }" } };
+    f.hass = hass;
+    area.append(f);
+    f._loadElement();
+
+    // 7. Side paddings that are not one length (a theme writes a bare 0; a missing unit;
+    //    two values) must not take the daily list apart.
+    for (const [i, value] of ["0", "7", "4px 8px"].entries()) {
+      const g = document.createElement("meteoveo-card");
+      g.id = `bad-padding-${i}`;
+      g.setConfig({ entity });
+      g.style.cssText = `--meteoveo-probability-background: rgb(47, 146, 198); --meteoveo-probability-padding-inline: ${value};`;
+      area.append(g);
+      g.hass = hass;
+    }
   }, { recipe: DOCUMENTED_RECIPE });
 
   // card-mod adds its style a tick after the card is loaded; then the card redraws,
@@ -218,6 +238,17 @@ try {
       partsTemp: css("parts", ".temp"),
       partsDay: wetDay("parts"),
       partsHour: wetHour("parts"),
+      partsDryHour: (() => {
+        const dry = [...card("parts").shadowRoot.querySelectorAll(".hour .p")].find((p) => p.textContent.trim() === "");
+        return dry ? `${getComputedStyle(dry).backgroundColor} | ${getComputedStyle(dry).padding}` : null;
+      })(),
+      cardmodPartTemp: css("cardmod-part", ".temp"),
+      badPadding: [0, 1, 2].map((i) => {
+        const r = card(`bad-padding-${i}`).shadowRoot;
+        const day = r.querySelector(".day");
+        const tracks = getComputedStyle(day).gridTemplateColumns.split(" ");
+        return `${tracks.length} tracks, chance column ${tracks[2]}, row ${Math.round(day.getBoundingClientRect().height) < 60 ? "one line" : "broken"}`;
+      }),
       plainTemp: plainCss(".temp"),
       plainPlace: plainCss(".place"),
       plainDay: wetDay2(plain),
@@ -256,6 +287,14 @@ try {
   check("  ::part(temperature)", read.partsTemp?.fontWeight, "700");
   check("  ::part(daily-probability)", read.partsDay.wet?.background, "rgb(1, 2, 3)");
   check("  ::part(hourly-probability)", read.partsHour, "rgb(4, 5, 6)");
+  check("  a dry day keeps no part-styled badge", `${read.partsDay.dry?.background} | ${read.partsDay.dry?.padding}`, "rgba(0, 0, 0, 0) | 0px");
+  check("  a dry hour keeps no part-styled badge", read.partsDryHour, "rgba(0, 0, 0, 0) | 0px");
+  console.log("::part from the card's own card-mod (the documented dashboard form):");
+  check("  :host::part(temperature)", read.cardmodPartTemp?.fontWeight, "800");
+  console.log("side paddings that are not one length leave the daily list intact:");
+  for (const [i, value] of ["0", "7", "4px 8px"].entries()) {
+    check(`  --meteoveo-probability-padding-inline: ${value}`, read.badPadding[i], "6 tracks, chance column 42px, row one line");
+  }
   console.log("an unstyled card looks exactly as before:");
   check("  temperature 44px / 300", `${read.plainTemp.fontSize} / ${read.plainTemp.fontWeight}`, "44px / 300");
   check("  name 15px / 600", `${read.plainPlace.fontSize} / ${read.plainPlace.fontWeight}`, "15px / 600");

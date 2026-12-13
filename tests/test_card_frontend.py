@@ -163,9 +163,27 @@ def test_the_card_and_its_documentation_name_the_same_hooks() -> None:
     parts_in_card = {
         name for group in re.findall(r'part="([a-z -]+)"', source) for name in group.split()
     }
+    # The rain chance names its part through _chance(p, "<row>-probability").
+    assert 'part="probability ${part}"' in source
+    parts_in_card |= {"probability"} | set(re.findall(r'_chance\(p, "([a-z-]+)"\)', source))
     assert parts_in_card == PARTS
     for name in PARTS:
         assert f"`{name}`" in doc, name
+
+
+def test_an_empty_rain_chance_carries_no_part() -> None:
+    # A ::part rule from outside beats the card's own :empty rule, so a part on an
+    # empty cell would show an empty badge on every dry hour and day.
+    assert '`<span class="p"></span>`' in card_source()
+
+
+def test_the_badge_paddings_are_registered_as_lengths() -> None:
+    # The side padding also sizes the daily column; an unregistered bare 0, a
+    # missing unit or two values invalidated the whole grid and stacked the cells.
+    source = card_source()
+    assert 'syntax: "<length>", inherits: true, initialValue: "0px"' in source
+    for name in ("--meteoveo-probability-padding-inline", "--meteoveo-probability-padding-block"):
+        assert f'"{name}"' in source
 
 
 def test_the_card_version_matches_the_integration() -> None:
