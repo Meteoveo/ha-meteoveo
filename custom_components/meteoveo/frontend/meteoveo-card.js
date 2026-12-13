@@ -18,7 +18,7 @@
  * DOM exists.
  */
 
-export const CARD_VERSION = "0.3.9";
+export const CARD_VERSION = "0.3.10";
 const DOMAIN = "meteoveo";
 const STEP_MINUTES = 10;
 const HORIZON_MINUTES = 180;
@@ -607,14 +607,17 @@ const STYLE = `
   --mv-amber: #f0b756; --mv-terracotta: #dd6a48; --mv-warn-ink: #e8b57a;
   --mv-line-strong: rgba(127,182,207,.35); --mv-track: rgba(127,182,207,.14); }
 ha-card { overflow: hidden; }
+.mv-content { display: contents; }
 .mv { padding: 16px; color: var(--mv-ink); font-variant-numeric: tabular-nums; }
 .mv * { box-sizing: border-box; }
 .label { font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--mv-ink-2); }
 .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.place { font-size: 15px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.place { font-size: var(--meteoveo-name-font-size, 15px); font-weight: var(--meteoveo-name-font-weight, 600);
+  line-height: 1.25; overflow-wrap: anywhere; }
 .temp-row { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; flex-wrap: wrap; }
-.temp { font-size: 44px; font-weight: 300; line-height: 1; letter-spacing: -.02em; }
+.temp { font-size: var(--meteoveo-temperature-font-size, 44px); font-weight: var(--meteoveo-temperature-font-weight, 300);
+  line-height: 1; letter-spacing: -.02em; }
 .cond { font-size: 14px; color: var(--mv-ink-2); }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 13px; color: var(--mv-ink-2); }
 .meta span { display: inline-flex; align-items: center; gap: 3px; }
@@ -687,13 +690,21 @@ section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--mv-li
 .hour .h { font-size: 12px; font-weight: 500; color: var(--mv-ink-2); }
 .hour ha-icon { --mdc-icon-size: 24px; }
 .hour .t { font-size: 15px; font-weight: 600; }
-.hour .p { font-size: 11px; font-weight: 500; color: var(--mv-blue); min-height: 1.2em; }
-.day { display: grid; grid-template-columns: minmax(3.4em, max-content) 28px 3em 2.6em minmax(40px, 1fr) 2.6em; align-items: center;
+.hour .p { font-size: 11px; font-weight: 500; min-height: 1.2em; }
+/* The rain-chance column widens by the badge's side padding, in every row alike, so the rows stay aligned. */
+.day { display: grid; grid-template-columns: minmax(3.4em, max-content) 28px calc(3em + 2 * var(--meteoveo-probability-padding-inline, 0px))
+  2.6em minmax(40px, 1fr) 2.6em; align-items: center;
   gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--mv-line); font-size: 14px; }
 .day:last-child { border-bottom: 0; }
 .day .d { font-weight: 500; text-transform: capitalize; white-space: nowrap; }
 .day ha-icon { --mdc-icon-size: 24px; }
-.day .p { font-size: 12px; font-weight: 500; color: var(--mv-blue); }
+.day .p { font-size: 12px; font-weight: 500; justify-self: start; }
+/* The rain chance, hourly and daily. Unset, the variables give the look the card
+   always had: blue text, no badge. A day or hour without a chance shows no badge. */
+.hour .p, .day .p { color: var(--meteoveo-probability-color, var(--mv-blue)); background: var(--meteoveo-probability-background, none);
+  padding-block: var(--meteoveo-probability-padding-block, 0px); padding-inline: var(--meteoveo-probability-padding-inline, 0px);
+  border-radius: var(--meteoveo-probability-border-radius, 999px); white-space: nowrap; }
+.hour .p:empty, .day .p:empty { background: none; padding: 0; }
 .day .lo { color: var(--mv-ink-2); text-align: right; }
 .day .hi { font-weight: 600; text-align: left; }
 .bar { position: relative; height: 5px; border-radius: 3px; background: var(--mv-track); }
@@ -829,6 +840,7 @@ export class MeteoVeoCard extends Base {
     this._attributionExpanded = false;
     this._hourScroll = 0;
     this._resize = null;
+    this._content = null;
   }
 
   setConfig(config) {
@@ -1044,7 +1056,7 @@ export class MeteoVeoCard extends Base {
     this._stopWatchingWidth();
     const dark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
     if (dark) this.setAttribute("data-dark", ""); else this.removeAttribute("data-dark");
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${body}</ha-card>`;
+    this._mount().innerHTML = body;
     const more = this.shadowRoot.querySelector && this.shadowRoot.querySelector(".more");
     if (more) more.addEventListener("click", () => { this._warningsExpanded = !this._warningsExpanded; this._render(); });
     // Opened by the viewer, it stays open: a refresh every few minutes must
@@ -1057,6 +1069,26 @@ export class MeteoVeoCard extends Base {
       });
     }
     this._wireHourly();
+  }
+
+  /**
+   * The card's own nodes - its style and its ha-card - are made once; a redraw
+   * replaces only what is inside them. Whatever else is in the shadow root or in
+   * the ha-card stays where it was put: card-mod adds its <card-mod> element there
+   * once, when the dashboard loads the card, and a redraw that rebuilt the whole
+   * shadow root threw it away with the user's styles (ADR-1213).
+   */
+  _mount() {
+    if (this._content) return this._content;
+    const style = document.createElement("style");
+    style.textContent = STYLE;
+    const card = document.createElement("ha-card");
+    const content = document.createElement("div");
+    content.className = "mv-content";
+    card.append(content);
+    this.shadowRoot.prepend(style, card);
+    this._content = content;
+    return content;
   }
 
   _stopWatchingWidth() {
@@ -1182,9 +1214,9 @@ export class MeteoVeoCard extends Base {
     }
     return `<header class="hero">
       <div class="hero-main">
-        <div class="place">${esc(name)}</div>
+        <div class="place" part="name">${esc(name)}</div>
         <div class="temp-row">
-          <span class="temp">${temp === null ? "–" : `${temp}${esc(tempUnit).replace(/^°?/, "°")}`}</span>
+          <span class="temp" part="temperature">${temp === null ? "–" : `${temp}${esc(tempUnit).replace(/^°?/, "°")}`}</span>
           <span class="cond">${esc(condition ? t.condition[condition] || condition : "")}</span>
         </div>
         ${meta.length ? `<div class="meta">${meta.join("")}</div>` : ""}
@@ -1322,7 +1354,7 @@ export class MeteoVeoCard extends Base {
         <ha-icon icon="${icon}"></ha-icon>
         <span class="t">${this._deg(h.temperature)}</span>
         ${bar}
-        <span class="p">${Number.isFinite(p) && p >= 10 ? `${this._num(p, 0)} %` : ""}</span>
+        ${this._chance(p, "hourly-probability")}
       </div>`;
     });
     return `<section class="hourly">
@@ -1331,6 +1363,18 @@ export class MeteoVeoCard extends Base {
         <button type="button" class="nav next" aria-label="${esc(t.hoursNext)}" title="${esc(t.hoursNext)}"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       </span></div>
       <div class="scroll">${cols.join("")}</div></section>`;
+  }
+
+  /**
+   * The chance of rain, shown from 10 %. Only a shown chance carries the part
+   * names: a ::part rule from outside beats the card's own `:empty` rule, so an
+   * empty cell with a part would get an empty badge (ADR-1213).
+   */
+  _chance(p, part) {
+    const shown = Number.isFinite(p) && p >= 10;
+    return shown
+      ? `<span class="p" part="probability ${part}">${this._num(p, 0)} %</span>`
+      : `<span class="p"></span>`;
   }
 
   _daily(weather, nowMs) {
@@ -1353,13 +1397,27 @@ export class MeteoVeoCard extends Base {
       return `<div class="day">
         <span class="d">${esc(this._dayLabel(ms, nowMs))}</span>
         <ha-icon icon="${conditionIcon(d.condition, true)}"></ha-icon>
-        <span class="p">${Number.isFinite(p) && p >= 10 ? `${this._num(p, 0)} %` : ""}</span>
+        ${this._chance(p, "daily-probability")}
         <span class="lo">${this._deg(d.templow)}</span>
         <span class="bar"><i style="left:${left.toFixed(1)}%;right:${right.toFixed(1)}%"></i></span>
         <span class="hi">${this._deg(d.temperature)}</span>
       </div>`;
     });
     return `<section><div class="label-row"><span class="label">${esc(t.daily)}</span></div>${rows.join("")}</section>`;
+  }
+}
+
+// The badge's side padding also sizes the daily rain-chance column, so a value that is
+// not one length (a theme's bare 0, a missing unit, two values) must not reach the
+// grid: it would invalidate the whole column definition and stack every day's cells.
+// Registered as <length>, such a value is ignored and the padding is 0 (ADR-1213).
+if (typeof CSS !== "undefined" && typeof CSS.registerProperty === "function") {
+  for (const name of ["--meteoveo-probability-padding-inline", "--meteoveo-probability-padding-block"]) {
+    try {
+      CSS.registerProperty({ name, syntax: "<length>", inherits: true, initialValue: "0px" });
+    } catch (e) {
+      // Already registered (the card loaded twice): the first registration stands.
+    }
   }
 }
 

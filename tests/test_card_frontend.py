@@ -114,6 +114,78 @@ def test_every_language_names_the_new_option() -> None:
         assert source.count(key) >= 4, key
 
 
+# --- Styling hooks (ADR-1213) -------------------------------------------------
+# A user restyles a card with card-mod or with the card's own CSS variables and
+# ::part names. The behaviour is checked in a real browser, with the real
+# card-mod, by tools/card-preview/styling.check.mjs (no browser in CI); these
+# keep the contract that check relies on.
+
+CARD_DOC = REPO / "docs/card.md"
+HOOKS = {
+    "--meteoveo-name-font-size": "15px",
+    "--meteoveo-name-font-weight": "600",
+    "--meteoveo-temperature-font-size": "44px",
+    "--meteoveo-temperature-font-weight": "300",
+    "--meteoveo-probability-color": "var(--mv-blue)",
+    "--meteoveo-probability-background": "none",
+    "--meteoveo-probability-padding-block": "0px",
+    "--meteoveo-probability-padding-inline": "0px",
+    "--meteoveo-probability-border-radius": "999px",
+}
+PARTS = {"name", "temperature", "probability", "hourly-probability", "daily-probability"}
+
+
+def test_a_redraw_never_rebuilds_the_whole_shadow_root() -> None:
+    # card-mod adds its <card-mod> element to the card's shadow root once, when
+    # the dashboard loads the card. Rewriting the shadow root on every redraw
+    # threw it away, and with it every user style (the report of 2026-12-13).
+    source = card_source()
+    assert "shadowRoot.innerHTML" not in source
+    assert "this._mount().innerHTML = body;" in source
+
+
+def test_every_variable_falls_back_to_the_look_the_card_always_had() -> None:
+    # Unset, nothing changes for anybody who did not ask for a change.
+    source = card_source()
+    for variable, default in HOOKS.items():
+        assert f"var({variable}, {default})" in source, variable
+
+
+def test_the_card_and_its_documentation_name_the_same_hooks() -> None:
+    import re
+
+    source = card_source()
+    doc = CARD_DOC.read_text(encoding="utf-8")
+    in_card = set(re.findall(r"--meteoveo-[a-z-]+", source))
+    in_doc = set(re.findall(r"--meteoveo-[a-z-]+", doc))
+    assert in_card == set(HOOKS)
+    assert in_doc == set(HOOKS)
+    parts_in_card = {
+        name for group in re.findall(r'part="([a-z -]+)"', source) for name in group.split()
+    }
+    # The rain chance names its part through _chance(p, "<row>-probability").
+    assert 'part="probability ${part}"' in source
+    parts_in_card |= {"probability"} | set(re.findall(r'_chance\(p, "([a-z-]+)"\)', source))
+    assert parts_in_card == PARTS
+    for name in PARTS:
+        assert f"`{name}`" in doc, name
+
+
+def test_an_empty_rain_chance_carries_no_part() -> None:
+    # A ::part rule from outside beats the card's own :empty rule, so a part on an
+    # empty cell would show an empty badge on every dry hour and day.
+    assert '`<span class="p"></span>`' in card_source()
+
+
+def test_the_badge_paddings_are_registered_as_lengths() -> None:
+    # The side padding also sizes the daily column; an unregistered bare 0, a
+    # missing unit or two values invalidated the whole grid and stacked the cells.
+    source = card_source()
+    assert 'syntax: "<length>", inherits: true, initialValue: "0px"' in source
+    for name in ("--meteoveo-probability-padding-inline", "--meteoveo-probability-padding-block"):
+        assert f'"{name}"' in source
+
+
 def test_the_card_version_matches_the_integration() -> None:
     manifest = json.loads(
         (REPO / "custom_components/meteoveo/manifest.json").read_text(encoding="utf-8")

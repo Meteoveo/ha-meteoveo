@@ -157,6 +157,80 @@ whenever a new radar run arrives, so it is not instant like a live camera: a
 few seconds is normal. The MeteoVeo card itself keeps showing the one-hour
 local loop; the camera is for a bigger view.
 
+## Styling the card
+
+The card takes its colours and fonts from your theme. To change more — a
+bolder temperature, a bigger name, the chance of rain as a badge — it has
+supported ways in that survive the card's redraws (since 0.3.10; before that,
+the card dropped card-mod's styles the first time it redrew).
+
+**CSS variables.** Set them on the card with
+[card-mod](https://github.com/thomasloven/lovelace-card-mod), or in a theme to
+change every MeteoVeo card at once. A variable you do not set leaves the card
+exactly as it was.
+
+| Variable | Default | What it changes |
+|---|---|---|
+| `--meteoveo-name-font-size` | `15px` | The name at the top |
+| `--meteoveo-name-font-weight` | `600` | The name at the top |
+| `--meteoveo-temperature-font-size` | `44px` | The large temperature |
+| `--meteoveo-temperature-font-weight` | `300` | The large temperature |
+| `--meteoveo-probability-color` | the card's rain blue | The chance of rain, in the hourly row and the daily list |
+| `--meteoveo-probability-background` | none | The chance of rain: a colour here makes it a badge |
+| `--meteoveo-probability-padding-inline` | `0px` | The room left and right inside the badge, e.g. `7px` (the column widens to match) |
+| `--meteoveo-probability-padding-block` | `0px` | The room above and below inside the badge, e.g. `2px` |
+| `--meteoveo-probability-border-radius` | `999px` (round) | The badge's corners |
+
+Give each padding one length with a unit (`7px`); anything else (`7`, `4px 8px`)
+counts as no padding. An hour or a day without a chance shown (it is shown from
+10 %) gets no badge.
+
+With card-mod, on one card:
+
+```yaml
+type: custom:meteoveo-card
+entity: weather.meteoveo_castellonet_de_la_conquesta
+card_mod:
+  style: |
+    :host {
+      --meteoveo-name-font-size: 22px;
+      --meteoveo-name-font-weight: 700;
+      --meteoveo-temperature-font-weight: 600;
+      --meteoveo-probability-color: white;
+      --meteoveo-probability-background: #2f92c6;
+      --meteoveo-probability-padding-inline: 7px;
+      --meteoveo-probability-padding-block: 2px;
+    }
+```
+
+In a theme, for every MeteoVeo card and without card-mod (theme keys are
+written without the leading `--`):
+
+```yaml
+my_theme:
+  meteoveo-temperature-font-weight: 600
+  meteoveo-probability-color: white
+  meteoveo-probability-background: "#2f92c6"
+  meteoveo-probability-padding-inline: 7px
+  meteoveo-probability-padding-block: 2px
+```
+
+**`::part` names**, for anything the variables do not cover: `name`,
+`temperature`, `probability` (a shown chance of rain, in the hourly row and the
+daily list), `hourly-probability` and `daily-probability`. A `::part` rule
+reaches the card only from the place it is written:
+
+- in the card's own `card_mod`: `:host::part(temperature) { font-family: serif; }`
+- in the `card_mod` of a stack around it:
+  `meteoveo-card::part(temperature) { font-family: serif; }`
+
+A stylesheet of the page itself does not reach it: Home Assistant puts the card
+several shadow roots deep.
+
+**card-mod rules on the card's own elements** work too (`.temp { … }`), but
+those class names are internal and may change from one version to the next;
+the variables and the part names are the ones that stay.
+
 ## Where the data comes from
 
 The card reads only the integration's entities: the weather entity (current
