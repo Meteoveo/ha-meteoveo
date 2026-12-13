@@ -18,7 +18,7 @@
  * DOM exists.
  */
 
-export const CARD_VERSION = "0.3.10";
+export const CARD_VERSION = "0.3.11";
 const DOMAIN = "meteoveo";
 const STEP_MINUTES = 10;
 const HORIZON_MINUTES = 180;
@@ -1421,9 +1421,27 @@ if (typeof CSS !== "undefined" && typeof CSS.registerProperty === "function") {
   }
 }
 
-if (typeof customElements !== "undefined" && !customElements.get("meteoveo-card")) {
-  customElements.define("meteoveo-card", MeteoVeoCard);
+// Home Assistant's app.js bundles a scoped custom-element registry polyfill that replaces
+// `window.customElements` with a new, empty registry. The card is loaded as an extra
+// module in parallel with app.js, and on a cold cache it runs first: defined only in the
+// native registry, it is missing from the one Home Assistant looks in, and the dashboard
+// says "Custom element doesn't exist: meteoveo-card" (47 of 48 cold loads on the lab,
+// 2026-12-13). So the card defines itself in whichever registry is current - now, and
+// again once Home Assistant's root element is defined, which happens after the polyfill.
+// The polyfill takes over a class the native registry already has, so this is the same
+// class, and a card that waited for the element is rebuilt (ADR-1214).
+function defineCard() {
+  const registry = window.customElements;
+  if (!registry || registry.get("meteoveo-card")) return;
+  try {
+    registry.define("meteoveo-card", MeteoVeoCard);
+  } catch (e) {
+    return; // another copy of the card got there first
+  }
+  // Listed once in the card picker, whichever copy and whichever registry: two copies
+  // under two URLs can land in two registries, so the shared list decides, not the copy.
   window.customCards = window.customCards || [];
+  if (window.customCards.some((card) => card.type === "meteoveo-card")) return;
   window.customCards.push({
     type: "meteoveo-card",
     name: "MeteoVeo",
@@ -1432,4 +1450,9 @@ if (typeof customElements !== "undefined" && !customElements.get("meteoveo-card"
     documentationURL: "https://github.com/meteoveo/ha-meteoveo/blob/main/docs/card.md",
   });
   console.info(`%c MeteoVeo card %c ${CARD_VERSION} `, "background:#2f7d63;color:#f1f8f4;font-weight:600", "background:#12302b;color:#f1f8f4");
+}
+
+if (typeof customElements !== "undefined") {
+  defineCard();
+  for (const root of ["home-assistant", "hc-main"]) customElements.whenDefined(root).then(defineCard);
 }

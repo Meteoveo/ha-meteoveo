@@ -21,6 +21,9 @@ from test_home_entities import ACCOUNT_DATA, WEATHER, setup
 REPO = Path(__file__).resolve().parents[1]
 CARD = REPO / "custom_components/meteoveo/frontend/meteoveo-card.js"
 CARD_TESTS = REPO / "tools/card-preview/card.test.mjs"
+# The card reaching the registry Home Assistant looks in (ADR-1214); its own Node
+# process, because it sets up stand-in browser globals before importing the card.
+REGISTRY_TESTS = REPO / "tools/card-preview/registry.test.mjs"
 
 
 def card_source() -> str:
@@ -30,7 +33,7 @@ def card_source() -> str:
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
 def test_the_cards_own_test_suite_passes() -> None:
     finished = subprocess.run(
-        ["node", "--test", str(CARD_TESTS)],
+        ["node", "--test", str(CARD_TESTS), str(REGISTRY_TESTS)],
         cwd=REPO,
         capture_output=True,
         text=True,

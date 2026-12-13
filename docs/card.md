@@ -259,4 +259,10 @@ with no build step. `tools/card-preview/index.html` renders it with a mocked
 `hass` in several states (open it in a browser from a local web server, or
 with Chrome's `--allow-file-access-from-files`; `?theme=dark`, `?lang=en`).
 The pure helpers (steps → sentence) are tested with
-`node --test tools/card-preview/card.test.mjs`.
+`node --test tools/card-preview/card.test.mjs`, and the card's definition
+against a registry that Home Assistant replaces after the card loaded with
+`node --test tools/card-preview/registry.test.mjs`. Two browser checks borrow
+Playwright and a third-party file (see the head of each script):
+`tools/card-preview/styling.check.mjs` runs the styling hooks against the real
+card-mod, and `tools/card-preview/registry.check.mjs` runs the definition
+against Home Assistant's real registry polyfill.
