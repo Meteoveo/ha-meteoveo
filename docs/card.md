@@ -181,8 +181,9 @@ exactly as it was.
 | `--meteoveo-probability-padding-block` | `0px` | The room above and below inside the badge, e.g. `2px` |
 | `--meteoveo-probability-border-radius` | `999px` (round) | The badge's corners |
 
-Give the paddings a unit (`7px`, not `7`). An hour or a day without a chance
-shown (it is shown from 10 %) gets no empty badge.
+Give each padding one length with a unit (`7px`); anything else (`7`, `4px 8px`)
+counts as no padding. An hour or a day without a chance shown (it is shown from
+10 %) gets no badge.
 
 With card-mod, on one card:
 
@@ -214,10 +215,17 @@ my_theme:
   meteoveo-probability-padding-block: 2px
 ```
 
-**`::part` names**, for anything the variables do not cover, from a stylesheet
-outside the card: `name`, `temperature`, `probability` (the hourly row and the
-daily list), `hourly-probability` and `daily-probability` — for example
-`meteoveo-card::part(temperature) { font-family: serif; }`.
+**`::part` names**, for anything the variables do not cover: `name`,
+`temperature`, `probability` (a shown chance of rain, in the hourly row and the
+daily list), `hourly-probability` and `daily-probability`. A `::part` rule
+reaches the card only from the place it is written:
+
+- in the card's own `card_mod`: `:host::part(temperature) { font-family: serif; }`
+- in the `card_mod` of a stack around it:
+  `meteoveo-card::part(temperature) { font-family: serif; }`
+
+A stylesheet of the page itself does not reach it: Home Assistant puts the card
+several shadow roots deep.
 
 **card-mod rules on the card's own elements** work too (`.temp { … }`), but
 those class names are internal and may change from one version to the next;

@@ -1354,7 +1354,7 @@ export class MeteoVeoCard extends Base {
         <ha-icon icon="${icon}"></ha-icon>
         <span class="t">${this._deg(h.temperature)}</span>
         ${bar}
-        <span class="p" part="probability hourly-probability">${Number.isFinite(p) && p >= 10 ? `${this._num(p, 0)} %` : ""}</span>
+        ${this._chance(p, "hourly-probability")}
       </div>`;
     });
     return `<section class="hourly">
@@ -1363,6 +1363,18 @@ export class MeteoVeoCard extends Base {
         <button type="button" class="nav next" aria-label="${esc(t.hoursNext)}" title="${esc(t.hoursNext)}"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       </span></div>
       <div class="scroll">${cols.join("")}</div></section>`;
+  }
+
+  /**
+   * The chance of rain, shown from 10 %. Only a shown chance carries the part
+   * names: a ::part rule from outside beats the card's own `:empty` rule, so an
+   * empty cell with a part would get an empty badge (ADR-1213).
+   */
+  _chance(p, part) {
+    const shown = Number.isFinite(p) && p >= 10;
+    return shown
+      ? `<span class="p" part="probability ${part}">${this._num(p, 0)} %</span>`
+      : `<span class="p"></span>`;
   }
 
   _daily(weather, nowMs) {
@@ -1385,13 +1397,27 @@ export class MeteoVeoCard extends Base {
       return `<div class="day">
         <span class="d">${esc(this._dayLabel(ms, nowMs))}</span>
         <ha-icon icon="${conditionIcon(d.condition, true)}"></ha-icon>
-        <span class="p" part="probability daily-probability">${Number.isFinite(p) && p >= 10 ? `${this._num(p, 0)} %` : ""}</span>
+        ${this._chance(p, "daily-probability")}
         <span class="lo">${this._deg(d.templow)}</span>
         <span class="bar"><i style="left:${left.toFixed(1)}%;right:${right.toFixed(1)}%"></i></span>
         <span class="hi">${this._deg(d.temperature)}</span>
       </div>`;
     });
     return `<section><div class="label-row"><span class="label">${esc(t.daily)}</span></div>${rows.join("")}</section>`;
+  }
+}
+
+// The badge's side padding also sizes the daily rain-chance column, so a value that is
+// not one length (a theme's bare 0, a missing unit, two values) must not reach the
+// grid: it would invalidate the whole column definition and stack every day's cells.
+// Registered as <length>, such a value is ignored and the padding is 0 (ADR-1213).
+if (typeof CSS !== "undefined" && typeof CSS.registerProperty === "function") {
+  for (const name of ["--meteoveo-probability-padding-inline", "--meteoveo-probability-padding-block"]) {
+    try {
+      CSS.registerProperty({ name, syntax: "<length>", inherits: true, initialValue: "0px" });
+    } catch (e) {
+      // Already registered (the card loaded twice): the first registration stands.
+    }
   }
 }
 
