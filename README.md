@@ -188,6 +188,9 @@ resource to add. Edit a dashboard → **Add card** → search **MeteoVeo**. It
 shows the conditions now, the next hour's rain, the hourly strip and the
 daily list, in your theme's light or dark colours. Options and YAML:
 [docs/card.md](https://github.com/Meteoveo/ha-meteoveo/blob/main/docs/card.md).
+Fonts and the rain-chance badge can be restyled with CSS variables, `::part`
+names or card-mod —
+[Styling the card](https://github.com/Meteoveo/ha-meteoveo/blob/main/docs/card.md#styling-the-card).
 
 **Reload the browser once after installing.** The card is registered into the
 page when the page loads, so a tab that was already open does not have it yet
