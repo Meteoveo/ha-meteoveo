@@ -62,3 +62,30 @@ test("loaded before Home Assistant's registry replaces the native one, the card 
   assert.equal(await arrived, Card, "a card that waited for the element is rebuilt");
   assert.equal(globalThis.customCards.filter((c) => c.type === "meteoveo-card").length, 1, "listed once in the card picker");
 });
+
+test("two copies loaded around the registry swap are listed once in the card picker", async () => {
+  // The card can arrive twice under two URLs (the integration's `?v=` address and a
+  // hand-added extra_module_url): one copy before the polyfill, one after it but before
+  // Home Assistant's root element. Each lands in a different registry; the picker must
+  // still list the card once - the decision comes from the shared list, not the copy.
+  const native = new Registry();
+  globalThis.window = globalThis;
+  globalThis.HTMLElement = class {};
+  globalThis.customElements = native;
+  delete globalThis.customCards;
+  const info = console.info;
+  console.info = () => {};
+  try {
+    await import("../../custom_components/meteoveo/frontend/meteoveo-card.js?copy-a");
+    const scoped = new Registry();
+    globalThis.customElements = scoped;
+    await import("../../custom_components/meteoveo/frontend/meteoveo-card.js?copy-b");
+    native.define("home-assistant", class {});
+    scoped.define("home-assistant", class {});
+    await tick();
+    assert.ok(scoped.get("meteoveo-card"), "defined in the registry Home Assistant looks in");
+  } finally {
+    console.info = info;
+  }
+  assert.equal(globalThis.customCards.filter((c) => c.type === "meteoveo-card").length, 1, "listed once in the card picker");
+});
