@@ -1430,7 +1430,6 @@ if (typeof CSS !== "undefined" && typeof CSS.registerProperty === "function") {
 // again once Home Assistant's root element is defined, which happens after the polyfill.
 // The polyfill takes over a class the native registry already has, so this is the same
 // class, and a card that waited for the element is rebuilt (ADR-1214).
-let listed = false;
 function defineCard() {
   const registry = window.customElements;
   if (!registry || registry.get("meteoveo-card")) return;
@@ -1439,9 +1438,10 @@ function defineCard() {
   } catch (e) {
     return; // another copy of the card got there first
   }
-  if (listed) return;
-  listed = true;
+  // Listed once in the card picker, whichever copy and whichever registry: two copies
+  // under two URLs can land in two registries, so the shared list decides, not the copy.
   window.customCards = window.customCards || [];
+  if (window.customCards.some((card) => card.type === "meteoveo-card")) return;
   window.customCards.push({
     type: "meteoveo-card",
     name: "MeteoVeo",
