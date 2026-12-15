@@ -85,7 +85,12 @@ def daily_forecast(home: Mapping[str, Any] | None) -> list[dict[str, Any]]:
         date = dt_util.parse_date(day.get("date") or "")
         if date is None:
             continue
-        item: dict[str, Any] = {"datetime": dt_util.start_of_local_day(date).isoformat()}
+        # The day's local NOON, not its midnight (ADR-1215): Home Assistant's own
+        # weather card names the day in the viewer's time zone, and local midnight
+        # is already the previous day west of the server (the USA, seen from Spain).
+        # Noon keeps the same calendar day from UTC-10 to UTC+11.
+        noon = dt_util.start_of_local_day(date) + timedelta(hours=12)
+        item: dict[str, Any] = {"datetime": noon.isoformat()}
         _put(item, "condition", day.get("condition"))
         _put(item, "native_temperature", _num(day.get("tempMaxC")))
         _put(item, "native_templow", _num(day.get("tempMinC")))

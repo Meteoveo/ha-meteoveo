@@ -169,6 +169,33 @@ async def test_daily_forecast_leaves_out_trend_days(hass: HomeAssistant) -> None
     assert daily[0]["datetime"].startswith("2026-10-23")
 
 
+async def test_daily_forecast_day_is_the_same_day_from_any_viewer_time_zone(
+    hass: HomeAssistant,
+) -> None:
+    """Home Assistant's own weather card names the day in the VIEWER's time zone
+    (the user profile's default), not the server's. A day stamped at local
+    midnight in Spain is the previous evening in the USA, so the card put
+    Saturday's 19 degrees under "Fri" for an owner travelling there (ADR-1215).
+    The day's local noon stays on the same calendar day from UTC-10 to UTC+11.
+    """
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    await hass.config.async_set_time_zone("Europe/Madrid")
+    await setup(hass, ACCOUNT_DATA)
+    daily = await _forecasts(hass, "daily")
+    at = datetime.fromisoformat(daily[0]["datetime"])
+    for viewer in (
+        "Europe/Madrid",
+        "America/New_York",
+        "America/Los_Angeles",
+        "Pacific/Honolulu",
+        "Asia/Tokyo",
+        "Australia/Sydney",
+    ):
+        assert at.astimezone(ZoneInfo(viewer)).date().isoformat() == "2026-10-23", viewer
+
+
 async def test_rain_soon(hass: HomeAssistant) -> None:
     await setup(hass, ACCOUNT_DATA)
     state = hass.states.get(RAIN_SOON)
